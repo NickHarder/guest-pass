@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Guest Pass",
+  "version": "0.1.0",
+  "description": "Puts guest checkout first and marks the fields you can skip. Nothing leaves your browser.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage", "activeTab", "scripting"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*checkout*",
+        "https://*/*Checkout*",
+        "https://*/*CheckOut*",
+        "https://*/*chkout*",
+        "https://*/*cart*",
+        "https://*/*Cart*",
+        "https://*/*basket*",
+        "https://*/*Basket*",
+        "https://*/*/bag*",
+        "https://*/*signin*",
+        "https://*/*SignIn*",
+        "https://*/*sign-in*",
+        "https://*/*sign_in*",
+        "https://*/*login*",
+        "https://*/*Login*",
+        "https://*/*log-in*",
+        "https://*/*logon*"
+      ],
+      "js": ["content-script.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Guest Pass",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+/** The popup's line about a page and the toolbar badge. */
+import { describe, expect, it } from "vitest";
+
+import { badgeText, EMPTY_REPORT, reportLine } from "../src/report.ts";
+
+describe("reportLine", () => {
+  it("says what Guest Pass did, in one line", () => {
+    expect(
+      reportLine({
+        ...EMPTY_REPORT,
+        wall: "guest-put-first",
+        skippableFields: 2,
+        untickedBoxes: 1,
+      }),
+    ).toBe("Guest checkout put first. 2 fields you can skip. 1 sign-up box unticked.");
+  });
+
+  it("says plainly when no guest option was found, never that the store has none", () => {
+    expect(reportLine({ ...EMPTY_REPORT, wall: "no-guest-found" })).toBe(
+      "This store asks you to sign in. No guest option was found on this page.",
+    );
+  });
+
+  it("says when there was nothing to do, and when it is off", () => {
+    expect(reportLine(EMPTY_REPORT)).toBe("Nothing to do on this page.");
+    expect(reportLine({ ...EMPTY_REPORT, isOff: true })).toBe("Off on this site.");
+    expect(reportLine({ ...EMPTY_REPORT, wall: "guest-already-first" })).toBe(
+      "Guest checkout is already first.",
+    );
+  });
+});
+
+describe("badgeText", () => {
+  it("counts the changes, and is empty when there were none or Guest Pass is off", () => {
+    expect(badgeText({ ...EMPTY_REPORT, wall: "guest-put-first", untickedBoxes: 2 })).toBe("3");
+    expect(badgeText(EMPTY_REPORT)).toBe("");
+    expect(badgeText({ ...EMPTY_REPORT, isOff: true, skippableFields: 3 })).toBe("");
+  });
+});

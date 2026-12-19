@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Guest Pass</title>
+  <!-- Guest Pass: the family's 96 px olive square; a white ticket, its stub torn off in chartreuse. -->
+  <rect x="16" y="16" width="96" height="96" rx="22" fill="#4e5d12"/>
+  <path d="M34 44 H74 V84 H34 V71 A7 7 0 0 0 34 57 Z" fill="#ffffff"/>
+  <path d="M80 44 H94 V57 A7 7 0 0 0 94 71 V84 H80 Z" fill="#c9dc6a"/>
+  <rect x="44" y="56" width="22" height="6" rx="3" fill="#4e5d12"/>
+  <rect x="44" y="67" width="14" height="6" rx="3" fill="#4e5d12"/>
+</svg>
