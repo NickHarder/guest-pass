@@ -9,6 +9,7 @@ describe("reportLine", () => {
       reportLine({
         ...EMPTY_REPORT,
         wall: "guest-put-first",
+        onCheckout: true,
         skippableFields: 2,
         untickedBoxes: 1,
       }),
@@ -17,15 +18,34 @@ describe("reportLine", () => {
 
   it("says plainly when no guest option was found, never that the store has none", () => {
     expect(reportLine({ ...EMPTY_REPORT, wall: "no-guest-found" })).toBe(
-      "This store asks you to sign in. No guest option was found on this page.",
+      "This site asks you to sign in. No guest option was found on this page.",
     );
   });
 
   it("says when there was nothing to do, and when it is off", () => {
     expect(reportLine(EMPTY_REPORT)).toBe("Nothing to do on this page.");
     expect(reportLine({ ...EMPTY_REPORT, isOff: true })).toBe("Off on this site.");
-    expect(reportLine({ ...EMPTY_REPORT, wall: "guest-already-first" })).toBe(
+    expect(reportLine({ ...EMPTY_REPORT, wall: "guest-already-first", onCheckout: true })).toBe(
       "Guest checkout is already first.",
+    );
+  });
+
+  it("calls it a guest option away from a checkout", () => {
+    expect(reportLine({ ...EMPTY_REPORT, wall: "guest-put-first" })).toBe(
+      "Guest option put first.",
+    );
+  });
+
+  it("counts the sign-in buttons explained, and names the one that shares the least", () => {
+    expect(reportLine({ ...EMPTY_REPORT, signInButtons: 3, mostPrivate: "Apple" })).toBe(
+      "3 sign-in buttons explained: Apple shares the least.",
+    );
+    expect(reportLine({ ...EMPTY_REPORT, signInButtons: 1 })).toBe("1 sign-in button explained.");
+  });
+
+  it("points to the bar on a provider's sign-in page", () => {
+    expect(reportLine({ ...EMPTY_REPORT, secondLookFor: "larkspur.example" })).toBe(
+      "What larkspur.example asks for is shown at the top of the page.",
     );
   });
 });
@@ -33,6 +53,7 @@ describe("reportLine", () => {
 describe("badgeText", () => {
   it("counts the changes, and is empty when there were none or Guest Pass is off", () => {
     expect(badgeText({ ...EMPTY_REPORT, wall: "guest-put-first", untickedBoxes: 2 })).toBe("3");
+    expect(badgeText({ ...EMPTY_REPORT, signInButtons: 2 })).toBe("2");
     expect(badgeText(EMPTY_REPORT)).toBe("");
     expect(badgeText({ ...EMPTY_REPORT, isOff: true, skippableFields: 3 })).toBe("");
   });

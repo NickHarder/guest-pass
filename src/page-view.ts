@@ -1,17 +1,21 @@
 /**
- * What Guest Pass draws on a store's page: the guest card above a sign-in wall, the Optional tag
- * beside a field's label, and the note under a box it unticked. Each is its own element with a
+ * What Guest Pass draws on a page: the guest card above a sign-in wall, the panel above "Sign in
+ * with…" buttons, the bar on a provider's sign-in page, the Optional tag beside a field's label,
+ * and the note under a box it unticked. Each is its own element with a
  * closed shadow root, so the store's styles can't reach in and Guest Pass's can't reach out. Every
  * element is built by hand, its words set as text, never as HTML (stores may enforce Trusted Types).
  *
  * Light only: each piece carries its own cream or white ground, so it reads on any page.
  */
 import { OWN_ELEMENT_ATTRIBUTE } from "./checkout-page.ts";
+import { PROVIDER_NAMES, type Provider, type Sharing } from "./sign-in-scope.ts";
 
 /** The custom element names of Guest Pass's pieces. */
 export const CARD_TAG = "guest-pass-card";
 export const TAG_TAG = "guest-pass-tag";
 export const NOTE_TAG = "guest-pass-note";
+export const PANEL_TAG = "guest-pass-sign-in";
+export const BAR_TAG = "guest-pass-second-look";
 
 /** Guest Pass's colours: the family's cream and ink, olive for its accent. */
 const TOKENS = `--ground:#f5f1e8;--ink:#1f2430;--muted:#5f6370;--hairline:#e4ded1;--accent:#4e5d12;--on-accent:#ffffff;--bright:#c9dc6a;`;
@@ -39,6 +43,60 @@ button {
 .hide {
   width: 32px; min-height: 32px; padding: 0; border: 0; background: transparent;
   color: var(--muted); font-size: 20px; line-height: 1;
+}
+.hide:hover { color: var(--ink); background: var(--hairline); }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+`;
+
+/** The sign-in panel's look. */
+const PANEL_STYLE = `
+:host { all: initial; display: block; margin: 0 0 14px; }
+.panel {
+  ${TOKENS}
+  box-sizing: border-box; position: relative; padding: 12px 44px 12px 14px;
+  background: var(--ground); color: var(--ink); text-align: left;
+  border: 1px solid var(--hairline); border-left: 3px solid var(--accent); border-radius: 6px;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.title { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-weight: 600; font-size: 14px; }
+.title svg { flex: none; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+li { margin: 0; }
+.provider { font-weight: 600; }
+strong { font-weight: 700; }
+.least {
+  display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px;
+  background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 11px; line-height: 18px;
+  white-space: nowrap;
+}
+.note { color: var(--muted); }
+.hide {
+  position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; border: 0;
+  border-radius: 999px; background: transparent; color: var(--muted); font: 20px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hide:hover { color: var(--ink); background: var(--hairline); }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+`;
+
+/** The second-look bar's look: across the top of a provider's sign-in page. */
+const BAR_STYLE = `
+:host { all: initial; display: block; position: relative; z-index: 2147483646; }
+.bar {
+  ${TOKENS}
+  box-sizing: border-box; display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 48px 10px 14px; background: var(--ground); color: var(--ink);
+  border-bottom: 1px solid var(--hairline); border-top: 3px solid var(--accent);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.bar svg { flex: none; margin-top: 1px; }
+p { margin: 0; }
+strong { font-weight: 700; }
+.note { color: var(--muted); }
+.hide {
+  position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 0; border: 0;
+  border-radius: 999px; background: transparent; color: var(--muted); font: 20px/1 system-ui, sans-serif;
+  cursor: pointer;
 }
 .hide:hover { color: var(--ink); background: var(--hairline); }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -145,24 +203,121 @@ export interface CardActions {
   readonly onHide: () => void;
 }
 
+/** The guest card's words: on a checkout, guest checkout; anywhere else, no account. */
+export function guestCardWords(onCheckout: boolean): { lead: string; button: string } {
+  return onCheckout
+    ? { lead: "Guest checkout is available.", button: "Continue as guest" }
+    : { lead: "You can go on without an account.", button: "Continue without an account" };
+}
+
 /** Make the guest card. */
-export function makeGuestCard(document: Document, actions: CardActions): HTMLElement {
+export function makeGuestCard(
+  document: Document,
+  actions: CardActions,
+  onCheckout = true,
+): HTMLElement {
+  const words = guestCardWords(onCheckout);
   const { host, shadow } = makeShadowHost(document, CARD_TAG, CARD_STYLE);
   host.setAttribute("role", "region");
   host.setAttribute("aria-label", "Guest Pass");
   const card = makeElement(document, "div", "card");
   const lead = makeElement(document, "p", "lead");
   lead.style.margin = "0";
-  lead.append(makeIcon(document, 20), document.createTextNode("Guest checkout is available."));
-  const go = makeElement(document, "button", "go", "Continue as guest");
+  lead.append(makeIcon(document, 20), document.createTextNode(words.lead));
+  const go = makeElement(document, "button", "go", words.button);
   go.type = "button";
   go.addEventListener("click", actions.onContinue);
+  card.append(lead, go, makeHideButton(document, "Hide this Guest Pass card", actions.onHide));
+  shadow.append(card);
+  return host;
+}
+
+/** Make a hide button. */
+function makeHideButton(document: Document, label: string, onHide: () => void): HTMLButtonElement {
   const hide = makeElement(document, "button", "hide", "\u00d7");
   hide.type = "button";
-  hide.setAttribute("aria-label", "Hide this Guest Pass card");
-  hide.addEventListener("click", actions.onHide);
-  card.append(lead, go, hide);
-  shadow.append(card);
+  hide.setAttribute("aria-label", label);
+  hide.addEventListener("click", onHide);
+  return hide;
+}
+
+/** Append a sign-in's shared items to an element, extras in bold, "and" before the last. */
+function appendItems(document: Document, parent: HTMLElement, sharing: Sharing): void {
+  if (sharing.isAtLeast) parent.append(document.createTextNode("at least "));
+  sharing.items.forEach((item, index) => {
+    if (index > 0) {
+      const joiner = index === sharing.items.length - 1 ? " and " : ", ";
+      parent.append(document.createTextNode(joiner));
+    }
+    if (item.isExtra) parent.append(makeElement(document, "strong", "extra", item.words));
+    else parent.append(document.createTextNode(item.words));
+  });
+  parent.append(document.createTextNode("."));
+}
+
+/** Make the panel that says what each "Sign in with…" button shares. */
+export function makeSignInPanel(
+  document: Document,
+  sharings: readonly Sharing[],
+  leastProvider: Provider | null,
+  onHide: () => void,
+): HTMLElement {
+  const { host, shadow } = makeShadowHost(document, PANEL_TAG, PANEL_STYLE);
+  host.setAttribute("role", "region");
+  host.setAttribute("aria-label", "Guest Pass: what sign-in shares");
+  const panel = makeElement(document, "div", "panel");
+  const title = makeElement(document, "p", "title");
+  title.append(
+    makeIcon(document, 18),
+    document.createTextNode(
+      sharings.length === 1 ? "What this sign-in shares" : "What each sign-in shares",
+    ),
+  );
+  const list = makeElement(document, "ul", "list");
+  for (const sharing of sharings) {
+    const row = makeElement(document, "li", "row");
+    row.append(makeElement(document, "span", "provider", PROVIDER_NAMES[sharing.provider]));
+    row.append(document.createTextNode(": "));
+    appendItems(document, row, sharing);
+    if (sharing.provider === leastProvider) {
+      row.append(makeElement(document, "span", "least", "Shares the least"));
+    }
+    if (sharing.note) {
+      row.append(document.createTextNode(" "), makeElement(document, "span", "note", sharing.note));
+    }
+    list.append(row);
+  }
+  panel.append(title, list, makeHideButton(document, "Hide what sign-in shares", onHide));
+  shadow.append(panel);
+  return host;
+}
+
+/** Make the bar across the top of a provider's sign-in page. */
+export function makeSecondLookBar(
+  document: Document,
+  sharing: Sharing,
+  site: string | null,
+  onHide: () => void,
+): HTMLElement {
+  const { host, shadow } = makeShadowHost(document, BAR_TAG, BAR_STYLE);
+  host.setAttribute("role", "region");
+  host.setAttribute("aria-label", "Guest Pass: what this sign-in asks for");
+  const bar = makeElement(document, "div", "bar");
+  const words = makeElement(document, "p", "words");
+  const asker = site ?? "This site";
+  words.append(
+    document.createTextNode(`${asker} is asking ${PROVIDER_NAMES[sharing.provider]} for `),
+  );
+  appendItems(document, words, sharing);
+  if (sharing.note) {
+    words.append(document.createTextNode(" "), makeElement(document, "span", "note", sharing.note));
+  }
+  bar.append(
+    makeIcon(document, 20),
+    words,
+    makeHideButton(document, "Hide this Guest Pass bar", onHide),
+  );
+  shadow.append(bar);
   return host;
 }
 

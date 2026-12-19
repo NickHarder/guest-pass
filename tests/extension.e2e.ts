@@ -8,6 +8,9 @@
  *   billing boxes are left alone, and Undo ticks a box again.
  * - On a checkout that doesn't mark them, phone, birthday and similar fields get an Optional tag.
  * - Switched off for the site, everything it drew goes, and the boxes are ticked again.
+ * - On a news site's sign-in wall, the card says "without an account", and a panel above the
+ *   "Continue with" row says what each sign-in shares; a blog's share links stay quiet.
+ * - On Google's own sign-in page, a bar says what the site is asking for.
  * - The popup, welcome and privacy pages pass axe-core in light and dark.
  *
  * Guest Pass draws in closed shadow roots, so its pieces are read and clicked through the DevTools
@@ -33,8 +36,16 @@ const BUILT_EXTENSION_FOLDER = join(import.meta.dirname, "..", "dist");
 /** The made-up shop's address. */
 const SHOP = "https://shop.example";
 
+/** A made-up news site, a made-up blog, and Google's sign-in address, served from made-up pages. */
+const NEWS = "https://ledger.example";
+const BLOG = "https://rye.example";
+const GOOGLE_CONSENT =
+  "https://accounts.google.com/o/oauth2/v2/auth?client_id=1&redirect_uri=https%3A%2F%2Fledger.example%2Fauth%2Fcallback&response_type=code&scope=openid%20email%20profile%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcontacts.readonly";
+
 /** The made-up pages, by the address they are served at. */
 const PAGES: Readonly<Record<string, string>> = {
+  [`${NEWS}/2026/river-towns`]: "news-sign-in-wall.html",
+  [`${BLOG}/rye-bread`]: "blog-share-links.html",
   [`${SHOP}/account/login?return=checkout`]: "retailer-sign-in.html",
   [`${SHOP}/checkouts/cn/abc`]: "shopify-checkout.html",
   [`${SHOP}/checkout/`]: "woo-checkout.html",
@@ -63,13 +74,20 @@ beforeAll(async () => {
       `--load-extension=${BUILT_EXTENSION_FOLDER}`,
     ],
   });
-  await context.route(`${SHOP}/**`, (route) => {
+  const serve = (route: import("playwright").Route) => {
     const fileName = PAGES[route.request().url()];
     const body = fileName
       ? readFileSync(join(import.meta.dirname, "pages", fileName), "utf8")
       : `<!doctype html><html><head><title>Page</title></head><body><h1 id="landed">${new URL(route.request().url()).pathname}</h1></body></html>`;
     return route.fulfill({ contentType: "text/html", body });
-  });
+  };
+  for (const site of [SHOP, NEWS, BLOG]) await context.route(`${site}/**`, serve);
+  await context.route("https://accounts.google.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head><title>Sign in with Google</title></head><body><main><h1 id="consent">Choose an account</h1></main></body></html>`,
+    }),
+  );
   worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   extensionId = new URL(worker.url()).host;
   const welcome = context.pages().find((page) => page.url().endsWith("/welcome.html"));
@@ -178,6 +196,59 @@ describe("Guest Pass, end to end", () => {
     await page.close();
   });
 
+  it("works on a news site's sign-in wall: the guest card, and what each sign-in shares", async () => {
+    const page = await openShopPage(`${NEWS}/2026/river-towns`);
+    expect(await piecesText(page, "guest-pass-card")).toEqual([
+      "You can go on without an account.Continue without an account×",
+    ]);
+    expect(await piecesText(page, "guest-pass-sign-in")).toEqual([
+      "What each sign-in shares" +
+        "Google: name, email address and profile picture." +
+        "Facebook: name, email address, profile picture, birthday and friends who use this site." +
+        "Apple: at least name and email address.Shares the leastApple lets you hide your email address.×",
+    ]);
+    const order = await page.evaluate(() =>
+      [...(document.getElementById("wall")?.children ?? [])].map(
+        (child) => child.id || child.tagName.toLowerCase(),
+      ),
+    );
+    expect(order).toEqual([
+      "h2",
+      "guest-pass-card",
+      "guest-pass-sign-in",
+      "social-row",
+      "email-form",
+      "p",
+    ]);
+    expect(await reportOf(page)).toMatchObject({
+      wall: "guest-put-first",
+      onCheckout: false,
+      signInButtons: 3,
+      mostPrivate: "Apple",
+    });
+    await clickOwnButton(page, "×", 1);
+    await expect.poll(() => piecesText(page, "guest-pass-sign-in")).toEqual([]);
+    expect(await piecesText(page, "guest-pass-card")).toHaveLength(1);
+    await page.close();
+  });
+
+  it("says on Google's own sign-in page what the site is asking for", async () => {
+    const page = await openShopPage(GOOGLE_CONSENT);
+    expect(await piecesText(page, "guest-pass-second-look")).toEqual([
+      "ledger.example is asking Google for name, email address, profile picture and your contacts.×",
+    ]);
+    expect(await reportOf(page)).toMatchObject({ secondLookFor: "ledger.example" });
+    await page.close();
+  });
+
+  it("stays quiet on a blog's share links", async () => {
+    const page = await openShopPage(`${BLOG}/rye-bread`);
+    expect(await piecesText(page, "guest-pass-sign-in")).toEqual([]);
+    expect(await piecesText(page, "guest-pass-card")).toEqual([]);
+    expect(await reportOf(page)).toMatchObject({ signInButtons: 0, wall: "none" });
+    await page.close();
+  });
+
   it("hides the card when asked", async () => {
     const page = await openShopPage(`${SHOP}/account/login?return=checkout`);
     await clickOwnButton(page, "×");
@@ -251,7 +322,7 @@ describe("Guest Pass, end to end", () => {
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect
       .poll(() => popup.locator("#page-line").textContent())
-      .toBe("Guest Pass works on store pages.");
+      .toBe("Guest Pass works on web pages.");
     await popup.locator("#tags-switch").click();
     await expect
       .poll(() => popup.locator("#tags-switch").getAttribute("aria-checked"))
@@ -260,7 +331,13 @@ describe("Guest Pass, end to end", () => {
     await expect.poll(() => popup.locator("#boxes-switch").isDisabled()).toBe(true);
     const stored = await worker.evaluate(() => chrome.storage.local.get("guestPassSettings"));
     expect(stored).toEqual({
-      guestPassSettings: { isOn: false, offSites: [], tagFields: false, untickBoxes: true },
+      guestPassSettings: {
+        isOn: false,
+        offSites: [],
+        tagFields: false,
+        untickBoxes: true,
+        showSignInScope: true,
+      },
     });
     await worker.evaluate(() => chrome.storage.local.clear());
     await popup.close();

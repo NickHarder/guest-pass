@@ -1,6 +1,6 @@
 /**
  * Guest Pass's settings, kept in `chrome.storage.local`: the main switch, the sites it is off on,
- * and the two parts that change the page. Read by the content script, written by the popup. It
+ * and the three parts that change the page. Read by the content script, written by the popup. It
  * keeps nothing else.
  */
 
@@ -9,7 +9,7 @@ export const SETTINGS_KEY = "guestPassSettings";
 
 /** What the shopper chose. */
 export interface Settings {
-  /** Whether Guest Pass helps at checkout at all. */
+  /** Whether Guest Pass helps at all. */
   readonly isOn: boolean;
   /** Sites, by host name without `www.`, where it is off. */
   readonly offSites: readonly string[];
@@ -17,6 +17,8 @@ export interface Settings {
   readonly tagFields: boolean;
   /** Whether it unticks the sign-up boxes a store ticked. */
   readonly untickBoxes: boolean;
+  /** Whether it shows what each "Sign in with…" button shares. */
+  readonly showSignInScope: boolean;
 }
 
 /** The settings a new install starts with: everything on. */
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   offSites: [],
   tagFields: true,
   untickBoxes: true,
+  showSignInScope: true,
 };
 
 /**
@@ -42,6 +45,7 @@ export function settingsFrom(storedValue: unknown): Settings {
       : [],
     tagFields: stored.tagFields !== false,
     untickBoxes: stored.untickBoxes !== false,
+    showSignInScope: stored.showSignInScope !== false,
   };
 }
 

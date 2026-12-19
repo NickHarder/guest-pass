@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head><title>Sign in · Tallyboard</title></head>
+  <body>
+    <main>
+      <h1>Sign in to Tallyboard</h1>
+      <div id="g-wrap" class="g_id_signin">
+        <iframe id="google-frame" title="Sign in with Google Button" src="https://accounts.google.com/gsi/button?theme=outline&amp;client_id=3"></iframe>
+      </div>
+      <div class="icons" id="icon-row">
+        <span><a id="github" href="/auth/github" aria-label="GitHub"><svg aria-hidden="true" width="20" height="20"></svg></a></span>
+        <span><a id="microsoft" href="/auth/microsoft" aria-label="Microsoft"><svg aria-hidden="true" width="20" height="20"></svg></a></span>
+        <span><a id="gitlab" href="/auth/gitlab" aria-label="GitLab"><svg aria-hidden="true" width="20" height="20"></svg></a></span>
+      </div>
+      <a id="github-repo-link" href="https://github.com/tallyboard/tallyboard">GitHub</a>
+      <form>
+        <label for="user">Username</label><input id="user" />
+        <label for="pass">Password</label><input id="pass" type="password" />
+        <button type="submit">Sign in</button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -127,3 +127,30 @@ kbd {
 .sample strong {
   color: inherit;
 }
+.sample .panel {
+  padding: 12px 14px;
+  background: #f5f1e8;
+  border: 1px solid #e4ded1;
+  border-left: 3px solid #4e5d12;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.sample .panel p {
+  margin: 0 0 4px;
+}
+.sample .panel .panel-title {
+  margin-bottom: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.sample .least {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #4e5d12;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 18px;
+}

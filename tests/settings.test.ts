@@ -11,7 +11,9 @@ describe("settings", () => {
       offSites: ["shop.example"],
       tagFields: false,
       untickBoxes: true,
+      showSignInScope: true,
     });
+    expect(settingsFrom({ showSignInScope: false }).showSignInScope).toBe(false);
   });
 
   it("turns a site off and on again, by its name without www", () => {

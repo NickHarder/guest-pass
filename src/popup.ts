@@ -1,7 +1,7 @@
 /**
  * The toolbar popup: the main switch, a switch for this site, one line about this page with a
- * "Check this page" button for pages Guest Pass wasn't asked to read, and the switches for the two
- * parts that change the page. What it says about the page comes from `report.ts`.
+ * "Check this page" button for pages Guest Pass hasn't read (opened before it was installed, or
+ * not https), and the switches for the three parts that change the page. What it says about the page comes from `report.ts`.
  */
 import { type GuestPassMessage, type PageReport, reportLine } from "./report.ts";
 import {
@@ -39,6 +39,7 @@ const siteLabel = popupElement("site-label", HTMLSpanElement);
 const siteSwitch = popupElement("site-switch", HTMLButtonElement);
 const pageLine = popupElement("page-line", HTMLParagraphElement);
 const checkButton = popupElement("check", HTMLButtonElement);
+const scopeSwitch = popupElement("scope-switch", HTMLButtonElement);
 const tagsSwitch = popupElement("tags-switch", HTMLButtonElement);
 const boxesSwitch = popupElement("boxes-switch", HTMLButtonElement);
 
@@ -84,7 +85,7 @@ async function drawPage(settings: Settings): Promise<void> {
   const hostName = tabHostName();
   checkButton.hidden = true;
   if (!hostName) {
-    pageLine.textContent = "Guest Pass works on store pages.";
+    pageLine.textContent = "Guest Pass works on web pages.";
     return;
   }
   if (!isOnForSite(settings, hostName)) {
@@ -96,7 +97,8 @@ async function drawPage(settings: Settings): Promise<void> {
     pageLine.textContent = reportLine(report);
     return;
   }
-  pageLine.textContent = "Guest Pass reads checkout, cart and sign-in pages. This one wasn't read.";
+  pageLine.textContent =
+    "This page wasn't read. Chrome may have opened it before Guest Pass started.";
   checkButton.hidden = false;
 }
 
@@ -110,6 +112,7 @@ async function draw(): Promise<void> {
     siteLabel.textContent = `On ${siteOf(hostName)}`;
     drawSwitch(siteSwitch, isOnForSite({ ...settings, isOn: true }, hostName), settings.isOn);
   }
+  drawSwitch(scopeSwitch, settings.showSignInScope, settings.isOn);
   drawSwitch(tagsSwitch, settings.tagFields, settings.isOn);
   drawSwitch(boxesSwitch, settings.untickBoxes, settings.isOn);
   await drawPage(settings);
@@ -134,6 +137,9 @@ mainSwitch.addEventListener("click", () => {
 siteSwitch.addEventListener("click", () => {
   const hostName = tabHostName();
   if (hostName) void save((settings) => withSite(settings, hostName, !isShownOn(siteSwitch)));
+});
+scopeSwitch.addEventListener("click", () => {
+  void save((settings) => ({ ...settings, showSignInScope: !isShownOn(scopeSwitch) }));
 });
 tagsSwitch.addEventListener("click", () => {
   void save((settings) => ({ ...settings, tagFields: !isShownOn(tagsSwitch) }));

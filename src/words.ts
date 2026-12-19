@@ -1,10 +1,10 @@
 /**
- * The words Guest Pass reads a checkout by. Every list is lower case, with spaces collapsed, and
+ * The words Guest Pass reads a sign-in wall or a checkout by. Every list is lower case, with spaces collapsed, and
  * is matched against a control's or a label's text after `normalizeWords`. English only for now;
  * another language is another set of these lists.
  */
 
-/** Words on a button, link or radio button that take you through checkout without an account. */
+/** Words on a button, link or radio button that take you on without an account, at checkout or anywhere. */
 export const GUEST_PHRASES: readonly string[] = [
   "continue as guest",
   "continue as a guest",
@@ -43,6 +43,20 @@ export const GUEST_PHRASES: readonly string[] = [
   "skip log in",
   "i'm a guest",
   "i am a guest",
+  "browse as guest",
+  "browse as a guest",
+  "browse without an account",
+  "use without an account",
+  "use as guest",
+  "use as a guest",
+  "continue as visitor",
+  "continue as a visitor",
+  "continue without signing up",
+  "join as guest",
+  "join as a guest",
+  "enter as guest",
+  "explore as guest",
+  "skip for now",
 ];
 
 /** Words on a control that signs you in or makes an account. */
@@ -61,6 +75,9 @@ export const SIGN_IN_PHRASES: readonly string[] = [
   "sign up",
   "join now",
   "become a member",
+  ...["google", "apple", "facebook", "microsoft", "github", "linkedin", "x", "twitter"].flatMap(
+    (provider) => [`continue with ${provider}`, `join with ${provider}`],
+  ),
 ];
 
 /** Words in a checkbox's label that create an account, keep your details or sign you up. */

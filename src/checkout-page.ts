@@ -64,12 +64,12 @@ export function isHidden(element: Element): boolean {
 }
 
 /** Whether an element is Guest Pass's own, or inside it. */
-function isOwnElement(element: Element): boolean {
+export function isOwnElement(element: Element): boolean {
   return element.closest(`[${OWN_ELEMENT_ATTRIBUTE}]`) !== null;
 }
 
 /** Whether an element is in the page's header, navigation or footer, where sign-in links live on every page. */
-function isInPageChrome(element: Element): boolean {
+export function isInPageChrome(element: Element): boolean {
   return (
     element.closest(
       `header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]`,
@@ -86,8 +86,15 @@ export function controlWords(control: Element): string {
   return control.getAttribute("aria-label") || control.textContent || "";
 }
 
-/** Every visible control on the page that a shopper can press, Guest Pass's own left out. */
-function pressableControls(root: ParentNode): HTMLElement[] {
+/**
+ * Every visible control on the page that a shopper can press and whose words match one of the
+ * phrase lists, Guest Pass's own left out. Words are checked before anything is measured, so a long
+ * page costs little.
+ */
+function pressableControls(
+  root: ParentNode,
+  phraseLists: readonly (readonly string[])[],
+): HTMLElement[] {
   const selector = [
     "button",
     "a[href]",
@@ -100,7 +107,10 @@ function pressableControls(root: ParentNode): HTMLElement[] {
     `input[type="radio"]`,
   ].join(", ");
   return [...root.querySelectorAll<HTMLElement>(selector)].filter(
-    (control) => !isOwnElement(control) && !isHidden(control),
+    (control) =>
+      phraseLists.some((phrases) => controlMatches(control, phrases)) &&
+      !isOwnElement(control) &&
+      !isHidden(control),
   );
 }
 
@@ -135,7 +145,7 @@ function childHolding(ancestor: Element, descendant: Element): HTMLElement {
 
 /** Read whether the page is a sign-in wall and where its guest option is. */
 export function readSignInWall(root: Document): WallReading {
-  const controls = pressableControls(root);
+  const controls = pressableControls(root, [SIGN_IN_PHRASES, GUEST_PHRASES]);
   const passwordFields = [
     ...root.querySelectorAll<HTMLInputElement>(`input[type="password"]`),
   ].filter((field) => !isHidden(field) && !isOwnElement(field));

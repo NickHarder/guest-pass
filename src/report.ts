@@ -13,6 +13,14 @@ export interface PageReport {
   readonly skippableFields: number;
   /** Sign-up boxes it unticked that are still unticked. */
   readonly untickedBoxes: number;
+  /** Whether the page is a checkout, so the guest option is called guest checkout. */
+  readonly onCheckout: boolean;
+  /** "Sign in with…" buttons explained on the page. */
+  readonly signInButtons: number;
+  /** The provider that shares the least, by name, when one clearly does. */
+  readonly mostPrivate: string | null;
+  /** The site a provider's sign-in page is asking for, when this is one; else null. */
+  readonly secondLookFor: string | null;
 }
 
 /** A report for a page Guest Pass hasn't changed. */
@@ -21,6 +29,10 @@ export const EMPTY_REPORT: PageReport = {
   wall: "none",
   skippableFields: 0,
   untickedBoxes: 0,
+  onCheckout: false,
+  signInButtons: 0,
+  mostPrivate: null,
+  secondLookFor: null,
 };
 
 /** "1 field" or "2 fields". */
@@ -31,17 +43,31 @@ function counted(count: number, one: string, many: string): string {
 /** The popup's one line about this page. */
 export function reportLine(report: PageReport): string {
   if (report.isOff) return "Off on this site.";
-  if (report.wall === "no-guest-found") {
-    return "This store asks you to sign in. No guest option was found on this page.";
+  if (report.secondLookFor !== null) {
+    return report.secondLookFor
+      ? `What ${report.secondLookFor} asks for is shown at the top of the page.`
+      : "What this sign-in asks for is shown at the top of the page.";
   }
   const parts: string[] = [];
-  if (report.wall === "guest-put-first") parts.push("Guest checkout put first.");
-  if (report.wall === "guest-already-first") parts.push("Guest checkout is already first.");
+  const guest = report.onCheckout ? "Guest checkout" : "Guest option";
+  if (report.wall === "guest-put-first") parts.push(`${guest} put first.`);
+  if (report.wall === "guest-already-first") parts.push(`${guest} is already first.`);
+  if (report.signInButtons > 0) {
+    const buttons = counted(report.signInButtons, "sign-in button", "sign-in buttons");
+    parts.push(
+      report.mostPrivate
+        ? `${buttons} explained: ${report.mostPrivate} shares the least.`
+        : `${buttons} explained.`,
+    );
+  }
   if (report.skippableFields > 0) {
     parts.push(`${counted(report.skippableFields, "field", "fields")} you can skip.`);
   }
   if (report.untickedBoxes > 0) {
     parts.push(`${counted(report.untickedBoxes, "sign-up box", "sign-up boxes")} unticked.`);
+  }
+  if (report.wall === "no-guest-found") {
+    parts.push("This site asks you to sign in. No guest option was found on this page.");
   }
   return parts.length > 0 ? parts.join(" ") : "Nothing to do on this page.";
 }
@@ -50,7 +76,10 @@ export function reportLine(report: PageReport): string {
 export function badgeText(report: PageReport): string {
   if (report.isOff) return "";
   const changes =
-    (report.wall === "guest-put-first" ? 1 : 0) + report.skippableFields + report.untickedBoxes;
+    (report.wall === "guest-put-first" ? 1 : 0) +
+    report.signInButtons +
+    report.skippableFields +
+    report.untickedBoxes;
   return changes > 0 ? String(changes) : "";
 }
 
