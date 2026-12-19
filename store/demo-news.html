@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Keep reading · The Fenwick Courier</title>
+<!-- A made-up news site for the store images and videos: no real site's name, look or content. -->
+<style>
+  body { margin: 0; font: 15px/1.55 Georgia, "Times New Roman", serif; color: #1d1d1d; background: #fff; }
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 12px 32px; border-bottom: 3px double #1d1d1d; }
+  .logo { font: 700 24px/1 Georgia, serif; letter-spacing: .02em; }
+  .top nav a { margin-left: 18px; color: #444; text-decoration: none; font: 13px/1 "Helvetica Neue", Arial, sans-serif; }
+  article { max-width: 620px; margin: 24px auto 0; color: #777; }
+  article h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; color: #1d1d1d; }
+  article p { margin: 0 0 10px; }
+  .fade { height: 50px; margin-top: -50px; position: relative; background: linear-gradient(transparent, #fff); }
+  main { font-family: "Helvetica Neue", Arial, sans-serif; }
+  .wall { max-width: 440px; margin: 6px auto 30px; padding: 24px 30px 20px; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.08); background: #fff; }
+  .wall h2 { font: 700 20px/1.3 Georgia, serif; margin: 0 0 4px; }
+  .wall .sub { margin: 0 0 16px; color: #666; font-size: 13px; }
+  .social { display: grid; gap: 8px; }
+  .social a, .social button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid #c9c9c9; border-radius: 999px; background: #fff; color: #1d1d1d; font: 600 14px/1.2 "Helvetica Neue", Arial, sans-serif; text-decoration: none; cursor: pointer; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .or { margin: 14px 0 10px; text-align: center; color: #888; font-size: 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 8px 0 4px; }
+  input { display: block; width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #c9c9c9; border-radius: 4px; font: inherit; }
+  .primary { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 999px; background: #1d1d1d; color: #fff; font: 600 14px/1 "Helvetica Neue", Arial, sans-serif; }
+  .later { display: block; margin: 14px auto 0; border: 0; background: none; color: #666; font-size: 12px; text-decoration: underline; cursor: pointer; }
+</style>
+</head>
+<body>
+  <header class="top"><span class="logo">The Fenwick Courier</span><nav><a href="/news">News</a><a href="/town">Town</a><a href="/login">Log in</a></nav></header>
+  <article>
+    <h1>How the river towns rebuilt after the spring flood</h1>
+    <p>When the water went down in April, the bakery on Mill Street opened first. By June, half the shops on the high street had their lights on again, and the ferry was running twice a day.</p>
+    <div class="fade"></div>
+  </article>
+  <main>
+    <div class="wall" id="wall" role="dialog" aria-label="Keep reading">
+      <h2>Create a free account to keep reading</h2>
+      <p class="sub">Free stories every week, and the morning briefing.</p>
+      <div class="social" id="social-row">
+        <a href="https://accounts.google.com/o/oauth2/v2/auth?client_id=1&amp;redirect_uri=https%3A%2F%2Ffenwickcourier.example%2Fauth&amp;response_type=code&amp;scope=openid%20email%20profile"><span class="dot" style="background:#4a7bd8"></span>Continue with Google</a>
+        <a href="https://www.facebook.com/v19.0/dialog/oauth?client_id=2&amp;redirect_uri=https%3A%2F%2Ffenwickcourier.example%2Fauth&amp;scope=public_profile,email,user_birthday,user_friends"><span class="dot" style="background:#3d5a98"></span>Continue with Facebook</a>
+        <button type="button"><span class="dot" style="background:#1d1d1d"></span>Continue with Apple</button>
+      </div>
+      <p class="or">or with email</p>
+      <form id="email-form">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" />
+        <label for="password">Password</label>
+        <input id="password" type="password" />
+        <button type="submit" class="primary">Create account</button>
+      </form>
+      <button type="button" class="later" id="later">Continue without an account</button>
+    </div>
+  </main>
+</body>
+</html>

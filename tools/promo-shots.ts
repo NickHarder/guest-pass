@@ -2,7 +2,8 @@
  * The pictures the store images and promo videos are built from, taken from the real, built
  * extension in Chromium on the made-up shop in `store/` (Larkspur Goods, no real store's name or
  * look): the sign-in wall without and with Guest Pass, the checkout form with its tags and
- * unticked boxes, the popup reporting on that checkout, and the welcome page.
+ * unticked boxes, a made-up news site's sign-in wall with the panel that says what each sign-in
+ * shares (The Fenwick Courier), the popup reporting on it, and the welcome page.
  */
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,9 @@ const REPOSITORY_ROOT = join(import.meta.dirname, "..");
 /** The made-up shop's addresses: a sign-in wall and a checkout, as Guest Pass would meet them. */
 export const SHOP_SIGN_IN_ADDRESS = "https://larkspur.example/account/login?return=checkout";
 export const SHOP_CHECKOUT_ADDRESS = "https://larkspur.example/checkouts/guest";
+
+/** The made-up news site's article, behind a sign-in wall with "Continue with" buttons. */
+export const NEWS_ADDRESS = "https://fenwickcourier.example/2026/river-towns";
 
 /** A node as the DevTools protocol describes it. */
 interface DomNode {
@@ -67,7 +71,12 @@ export interface Shots {
   /** The checkout form without and with Guest Pass. */
   readonly formBefore: Buffer;
   readonly formAfter: Buffer;
-  /** The popup open on the checkout. */
+  /** The news site's sign-in wall with the guest card and the sign-in panel, 1060x860. */
+  readonly news: Buffer;
+  /** The news site's wall alone, without and with Guest Pass. */
+  readonly newsWallBefore: Buffer;
+  readonly newsWallAfter: Buffer;
+  /** The popup open on the news site. */
   readonly popup: Buffer;
   /** The welcome page. */
   readonly welcome: Buffer;
@@ -78,6 +87,7 @@ export async function takeShots(): Promise<Shots> {
   const extensionFolder = join(REPOSITORY_ROOT, "dist");
   const pages: Readonly<Record<string, string>> = {
     [SHOP_SIGN_IN_ADDRESS]: readFileSync(join(REPOSITORY_ROOT, "store/demo-sign-in.html"), "utf8"),
+    [NEWS_ADDRESS]: readFileSync(join(REPOSITORY_ROOT, "store/demo-news.html"), "utf8"),
     [SHOP_CHECKOUT_ADDRESS]: readFileSync(
       join(REPOSITORY_ROOT, "store/demo-checkout.html"),
       "utf8",
@@ -115,7 +125,7 @@ export async function takeShots(): Promise<Shots> {
             guestPassSettings: { isOn: true, offSites, tagFields: true, untickBoxes: true },
           });
         },
-        isOff ? ["larkspur.example"] : [],
+        isOff ? ["larkspur.example", "fenwickcourier.example"] : [],
       );
 
     const page = await context.newPage();
@@ -155,7 +165,18 @@ export async function takeShots(): Promise<Shots> {
     await page.waitForTimeout(900);
     const formAfter = await page.locator("main").screenshot();
 
-    // The popup, opened on the checkout: it asks the checkout tab's own content script what it did.
+    await setSiteOff(true);
+    await page.setViewportSize({ width: 1060, height: 860 });
+    await page.goto(NEWS_ADDRESS);
+    await page.waitForTimeout(600);
+    const newsWallBefore = await page.locator("#wall").screenshot();
+    await setSiteOff(false);
+    await page.waitForTimeout(900);
+    const newsWallAfter = await page.locator("#wall").screenshot();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const news = await page.screenshot();
+
+    // The popup, opened on the news site: it asks that tab's own content script what it did.
     const checkoutTabId = await worker.evaluate(async () => {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       return tab?.id ?? -1;
@@ -165,10 +186,10 @@ export async function takeShots(): Promise<Shots> {
       const realQuery = chrome.tabs.query.bind(chrome.tabs);
       chrome.tabs.query = (async () => {
         const tab = await chrome.tabs.get(tabId);
-        return [{ ...tab, url: "https://larkspur.example/checkouts/guest" }];
+        return [{ ...tab, url: "https://fenwickcourier.example/2026/river-towns" }];
       }) as unknown as typeof realQuery;
     }, checkoutTabId);
-    await popupPage.setViewportSize({ width: 320, height: 300 });
+    await popupPage.setViewportSize({ width: 320, height: 340 });
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
     await popupPage.waitForTimeout(800);
     const popup = await popupPage.locator("body").screenshot();
@@ -185,6 +206,9 @@ export async function takeShots(): Promise<Shots> {
       card,
       formBefore,
       formAfter,
+      news,
+      newsWallBefore,
+      newsWallAfter,
       popup,
       welcome,
     };

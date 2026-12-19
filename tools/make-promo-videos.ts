@@ -1,6 +1,6 @@
 /**
- * Make Guest Pass's promo videos into `store/`, to the family's promo plan: one idea, *Check out.
- * Skip the account.*, opened on the viewer's own problem, with the family's brand codes (the icon
+ * Make Guest Pass's promo videos into `store/`, to the family's promo plan: one idea, *Skip the
+ * account. Or see what it takes.*, opened on the viewer's own problem, with the family's brand codes (the icon
  * in the corner from the first frame, the subtract blade that cuts the old thing in two, the shared
  * end card with "An extension by Nick Harder"):
  *
@@ -8,8 +8,8 @@
  *   for the listing's YouTube video: a made-up shop's sign-in wall, its guest link found at the
  *   bottom ("The guest option is hiding."); the sourced number (24% of US shoppers left a cart
  *   over a forced account); the blade, which cuts the wall in two and brings in the wall with
- *   Guest Pass's card on top ("Check out. Skip the account."); the checkout form with its tags and
- *   unticked boxes; the popup; the end card.
+ *   Guest Pass's card on top; a made-up news site's sign-in wall with the panel that says what each
+ *   sign-in shares; the popup; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the wall, the cut,
  *   the end card.
  * - `promo-short.mp4`: the same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok.
@@ -81,12 +81,12 @@ const BRAND: FamilyBrand = {
   ),
   deepAccent: ACCENT_COLOR,
   brightAccent: BRIGHT_ACCENT_COLOR,
-  tagline: "Check out. Skip the account.",
-  detail: "On checkout and sign-in pages.",
+  tagline: "Skip the account. Or see what it takes.",
+  detail: "On any site that asks you to sign in.",
 };
 
 /** The scenes, in order; a cut plays some of them. */
-const SCENE_NAMES = ["wall", "number", "swap", "form", "control", "close"] as const;
+const SCENE_NAMES = ["wall", "number", "swap", "signin", "control", "close"] as const;
 type SceneName = (typeof SCENE_NAMES)[number];
 
 /** A cut of the video: when each scene starts and ends, its stage, its size and its file. */
@@ -108,7 +108,7 @@ const TRAILER_CUT: Cut = {
     wall: [0, 8],
     number: [8, 14],
     swap: [14, 21],
-    form: [21, 27],
+    signin: [21, 27],
     control: [27, 33],
     close: [33, 40],
   },
@@ -288,13 +288,13 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
   ${
     layout.upright
       ? ""
-      : `<div class="scene" id="form">
-    ${wordsHtml(layout, "form", "Skip what the store doesn’t need.", "Optional fields tagged. Sign-up boxes unticked, with Undo.")}
-    ${pictureHtml("form-picture", shots.formAfter, layout)}
+      : `<div class="scene" id="signin">
+    ${wordsHtml(layout, "signin", 'See what each <span style="white-space:nowrap">sign-in</span> shares.', "On any site, before you click. Anything extra in bold.")}
+    ${pictureHtml("signin-picture", shots.newsWallAfter, layout)}
   </div>
 
   <div class="scene" id="control">
-    ${wordsHtml(layout, "control", "On or off, site by site.", "It reads checkout pages only, and never what you type.")}
+    ${wordsHtml(layout, "control", "On or off, site by site.", "It keeps nothing it reads, and never reads what you type.")}
     ${pictureHtml("control-picture", shots.popup, { ...layout, picture: { top: 150, height: 440 } })}
   </div>`
   }
@@ -352,10 +352,10 @@ function animationsOf(cut: Cut): StageAnimation[] {
       animations.push(slammedIn("#swap-caption", landsAt - SLAM_SECONDS));
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
     }
-    if (sceneName === "form") {
-      animations.push(shownOnCut("#form-caption", startSeconds));
-      animations.push(poppedIn("#form-picture", at(0.4), "translateY(60px) scale(.94)"));
-      animations.push(poppedIn("#form-sub", at(1.8)));
+    if (sceneName === "signin") {
+      animations.push(shownOnCut("#signin-caption", startSeconds));
+      animations.push(poppedIn("#signin-picture", at(0.4), "translateY(60px) scale(.94)"));
+      animations.push(poppedIn("#signin-sub", at(1.8)));
     }
     if (sceneName === "control") {
       animations.push(shownOnCut("#control-caption", startSeconds));

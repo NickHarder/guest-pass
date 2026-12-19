@@ -78,20 +78,21 @@ https://nickharder.github.io/plot-armor-site/guest-pass/privacy.html (a copy of
 ## Images and video
 
 Made from the built extension on a made-up shop, Larkspur Goods (`store/demo-sign-in.html`,
-`store/demo-checkout.html`, no real store's name or look), in the family's frames
+`store/demo-checkout.html`), and a made-up news site, The Fenwick Courier (`store/demo-news.html`),
+no real site's name or look, in the family's frames
 (`tools/store-frames.ts`, shared with the other extensions), by `node tools/make-store-images.ts`
 and `node tools/make-promo-videos.ts` after `npm run build`:
 
 | File | What it shows |
 |---|---|
 | `store/images/screenshot-1-effect.png` | "Check out as a guest, first." The sign-in page with the card on top. |
-| `store/images/screenshot-2-before-after.png` | "Skip the account." The sign-in page without and with Guest Pass. |
+| `store/images/screenshot-2-sign-in.png` | "See what each sign-in shares." The news site's sign-in wall, the card and the panel: Google, Facebook with birthday and friends in bold, Apple marked "Shares the least". |
 | `store/images/screenshot-3-form.png` | "Skip what the store doesn't need." Phone and birthday tagged Optional, the create-account box unticked. |
-| `store/images/screenshot-4-control.png` | "On or off, site by site." The popup reporting on the checkout. |
-| `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The welcome page. |
+| `store/images/screenshot-4-control.png` | "On or off, site by site." The popup reporting on the news site. |
+| `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The welcome page: "It keeps nothing it reads, and never reads what you type." |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in olive. |
 | `store/images/marquee-tile-1400x560.png` | Marquee tile, in olive: icon, name, "An extension by Nick Harder" and the sign-in page with the card. |
-| `store/promo-trailer.mp4` | 40 seconds, 1920x1080, with music in G major: "Just want to buy it?", the guest link ringed at the foot of the page ("The guest option is hiding."), the sourced 24%, the blade cutting the page as the one with the card flies in ("Check out. Skip the account."), the form, the popup, the end card. |
+| `store/promo-trailer.mp4` | 40 seconds, 1920x1080, with music in G major: "Just want to buy it?", the guest link ringed at the foot of the page ("The guest option is hiding."), the sourced 24%, the blade cutting the page as the one with the card flies in ("Check out. Skip the account."), the news site's wall with the sign-in panel ("See what each sign-in shares."), the popup, the end card ("Skip the account. Or see what it takes." "On any site that asks you to sign in."). |
 | `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the hidden link, the cut, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 

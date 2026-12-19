@@ -2,9 +2,9 @@
  * Draw the Chrome Web Store images into `store/images/` from the real, built extension, in the
  * family's shared frames (`tools/store-frames.ts`, the same file in every extension of the family)
  * and in the brand guide's order: (1) the effect, the card over a made-up shop's sign-in wall;
- * (2) the wall without and with Guest Pass; (3) the checkout form with its tags and unticked
- * boxes; (4) control, the popup; (5) privacy, the closing line over the welcome page. Then the
- * 440x280 small promo tile and the 1400x560 marquee tile. The shop is made up (`store/demo-*.html`).
+ * (2) what each sign-in shares, on a made-up news site's wall; (3) the checkout form with its tags and unticked
+ * boxes; (4) control, the popup on the news site; (5) privacy, the closing line over the welcome page. Then the
+ * 440x280 small promo tile and the 1400x560 marquee tile. The shop and the news site are made up (`store/demo-*.html`).
  *
  * Run after `npm run build`: `node tools/make-store-images.ts` (needs Playwright's Chromium).
  */
@@ -15,7 +15,6 @@ import { chromium, type Page } from "playwright";
 
 import { takeShots } from "./promo-shots.ts";
 import {
-  beforeAfterPictures,
   cardPicture,
   croppedPicture,
   type FamilyMember,
@@ -102,15 +101,15 @@ async function main(): Promise<void> {
       ),
     );
     writeStoreImage(
-      "screenshot-2-before-after.png",
+      "screenshot-2-sign-in.png",
       await screenshot(
-        "Skip the account.",
-        "The same sign-in page, without and with Guest Pass.",
-        beforeAfterPictures(
-          guestPass,
-          dataAddressOf(shots.wallBefore),
-          dataAddressOf(shots.wallAfter),
-          area,
+        "See what each sign-in shares.",
+        "Before you click, on any site. Extras in bold.",
+        croppedPicture(
+          dataAddressOf(shots.news),
+          1060,
+          { x: 290, y: 186, width: 480, height: 508 },
+          1.0,
         ),
       ),
     );
@@ -139,7 +138,7 @@ async function main(): Promise<void> {
       "screenshot-5-privacy.png",
       await screenshot(
         familyClosingLine,
-        "It reads checkout pages only, and never what you type.",
+        "It keeps nothing it reads, and never reads what you type.",
         cardPicture(dataAddressOf(shots.welcome), 1000, area),
       ),
     );
