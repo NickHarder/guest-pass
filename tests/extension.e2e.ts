@@ -163,7 +163,7 @@ describe("Guest Pass, end to end", () => {
   it("puts guest checkout first on a sign-in wall, and its button takes the store's guest link", async () => {
     const page = await openShopPage(`${SHOP}/account/login?return=checkout`);
     expect(await piecesText(page, "guest-pass-card")).toEqual([
-      "Guest checkout is available.Continue as guestHide",
+      "Guest checkout is available.Continue as guest×",
     ]);
     const cardIsFirst = await page.evaluate(() => {
       const card = document.querySelector("guest-pass-card");
@@ -180,7 +180,7 @@ describe("Guest Pass, end to end", () => {
 
   it("hides the card when asked", async () => {
     const page = await openShopPage(`${SHOP}/account/login?return=checkout`);
-    await clickOwnButton(page, "Hide");
+    await clickOwnButton(page, "×");
     await expect.poll(() => piecesText(page, "guest-pass-card")).toEqual([]);
     await page.close();
   });

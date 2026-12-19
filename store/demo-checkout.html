@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Checkout · Larkspur Goods</title>
+<!-- A made-up shop for the store images and videos: no real store's name, look or content. -->
+<style>
+  body { margin: 0; font: 15px/1.5 "Helvetica Neue", Arial, sans-serif; color: #222; background: #fbfaf7; }
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 32px; border-bottom: 1px solid #e7e3da; background: #fff; }
+  .logo { font: 700 20px/1 Georgia, serif; letter-spacing: .04em; color: #3a2e5c; }
+  .top span.step { font-size: 13px; color: #666; }
+  main { max-width: 520px; margin: 26px auto; padding: 24px 32px; background: #fff; border: 1px solid #e7e3da; border-radius: 8px; }
+  h2 { font: 600 18px/1.3 Georgia, serif; margin: 6px 0 10px; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  label.field { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  input:not([type="checkbox"]), select { display: block; width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #cfc9bc; border-radius: 4px; font: inherit; background: #fff; }
+  .req { color: #b3261e; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-size: 13px; }
+  .check input { width: 16px; height: 16px; margin: 0; accent-color: #3a2e5c; }
+  .primary { width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 4px; background: #3a2e5c; color: #fff; font: 600 15px/1 inherit; font-family: inherit; }
+</style>
+</head>
+<body>
+  <header class="top"><span class="logo">LARKSPUR GOODS</span><span class="step">Guest checkout · Step 1 of 2</span></header>
+  <main>
+    <form id="checkout">
+      <h2>Contact</h2>
+      <label class="field" for="email">Email <span class="req">*</span></label>
+      <input id="email" name="email" type="email" autocomplete="email" />
+      <div class="check"><input type="checkbox" id="news" checked /><label for="news">Email me news and exclusive offers</label></div>
+      <h2 style="margin-top:18px">Delivery</h2>
+      <div class="row">
+        <div><label class="field" for="first">First name <span class="req">*</span></label><input id="first" autocomplete="given-name" /></div>
+        <div><label class="field" for="last">Last name <span class="req">*</span></label><input id="last" autocomplete="family-name" /></div>
+      </div>
+      <label class="field" for="address">Address <span class="req">*</span></label>
+      <input id="address" autocomplete="street-address" />
+      <div class="row">
+        <div><label class="field" for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" /></div>
+        <div><label class="field" for="birthday">Birthday</label><input id="birthday" placeholder="MM / DD" /></div>
+      </div>
+      <div class="check"><input type="checkbox" id="account" checked /><label for="account">Create an account with these details</label></div>
+      <div class="check"><input type="checkbox" id="billing" checked /><label for="billing">Billing address same as delivery</label></div>
+      <button type="submit" class="primary">Continue to payment</button>
+    </form>
+  </main>
+</body>
+</html>

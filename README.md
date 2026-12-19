@@ -58,6 +58,7 @@ node tools/make-icons.ts   # redraw the PNG icons from src/icons/*.svg
 | `src/popup.*`, `src/welcome.html`, `src/privacy.html` | The family's popup, welcome page and privacy page. |
 | `tests/pages/` | Made-up pages in the markup of common checkouts, never a real store's look or content. |
 | `docs/store/listing.md` | The Chrome Web Store listing. |
+| `store/`, `tools/make-store-images.ts`, `tools/make-promo-videos.ts` | The made-up shop, the store images and the promo videos, in the family's shared frames and stage. |
 
 ## Not built yet
 

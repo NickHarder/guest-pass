@@ -26,7 +26,7 @@ const CARD_STYLE = `
   border: 1px solid var(--hairline); border-left: 3px solid var(--accent); border-radius: 6px;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-.lead { display: flex; align-items: center; gap: 8px; flex: 1 1 14em; font-weight: 600; }
+.lead { display: flex; align-items: center; gap: 8px; flex: 1 1 12em; font-weight: 600; }
 .lead svg { flex: none; }
 button {
   font: inherit; cursor: pointer; border-radius: 999px; min-height: 36px;
@@ -37,9 +37,10 @@ button {
 }
 .go:hover { background: #3c480c; }
 .hide {
-  padding: 7px 8px; border: 0; background: transparent; color: var(--muted);
-  text-decoration: underline; text-underline-offset: 2px;
+  width: 32px; min-height: 32px; padding: 0; border: 0; background: transparent;
+  color: var(--muted); font-size: 20px; line-height: 1;
 }
+.hide:hover { color: var(--ink); background: var(--hairline); }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 `;
 
@@ -156,7 +157,7 @@ export function makeGuestCard(document: Document, actions: CardActions): HTMLEle
   const go = makeElement(document, "button", "go", "Continue as guest");
   go.type = "button";
   go.addEventListener("click", actions.onContinue);
-  const hide = makeElement(document, "button", "hide", "Hide");
+  const hide = makeElement(document, "button", "hide", "\u00d7");
   hide.type = "button";
   hide.setAttribute("aria-label", "Hide this Guest Pass card");
   hide.addEventListener("click", actions.onHide);
