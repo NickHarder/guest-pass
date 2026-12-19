@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head><title>Keep reading · The Morning Ledger</title></head>
+  <body>
+    <header><a href="/login" id="header-login">Log in</a></header>
+    <main>
+      <article><h1>How the river towns rebuilt</h1><p>The first paragraph of a news story.</p></article>
+      <div class="wall" id="wall" role="dialog" aria-label="Keep reading">
+        <h2>Create a free account to keep reading</h2>
+        <div class="social" id="social-row">
+          <a id="google" href="https://accounts.google.com/o/oauth2/v2/auth?client_id=1&amp;redirect_uri=https%3A%2F%2Fledger.example%2Fauth%2Fcallback&amp;response_type=code&amp;scope=openid%20email%20profile">Continue with Google</a>
+          <a id="facebook" href="https://www.facebook.com/v19.0/dialog/oauth?client_id=2&amp;redirect_uri=https%3A%2F%2Fledger.example%2Fauth%2Ffb&amp;scope=public_profile,email,user_birthday,user_friends">Continue with Facebook</a>
+          <button id="apple" type="button">Continue with Apple</button>
+        </div>
+        <form id="email-form">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" />
+          <label for="password">Password</label>
+          <input id="password" type="password" />
+          <button type="submit">Create account</button>
+        </form>
+        <p><button type="button" id="later">Continue without an account</button></p>
+      </div>
+    </main>
+    <footer><a href="https://www.facebook.com/ledger">Facebook</a> <a href="https://x.com/ledger">X</a></footer>
+  </body>
+</html>

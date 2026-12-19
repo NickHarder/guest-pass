@@ -1,0 +1,369 @@
+/**
+ * Guest Pass end to end: the built extension in Chromium, on the made-up pages in `tests/pages/`
+ * served at checkout-like addresses of a made-up shop.
+ *
+ * - On a sign-in wall with the guest link at the bottom, the card appears above the form, and its
+ *   button takes the store's own guest link.
+ * - On a checkout, the store's ticked sign-up boxes are unticked with a note each, terms and
+ *   billing boxes are left alone, and Undo ticks a box again.
+ * - On a checkout that doesn't mark them, phone, birthday and similar fields get an Optional tag.
+ * - Switched off for the site, everything it drew goes, and the boxes are ticked again.
+ * - On a news site's sign-in wall, the card says "without an account", and a panel above the
+ *   "Continue with" row says what each sign-in shares; a blog's share links stay quiet.
+ * - On Google's own sign-in page, a bar says what the site is asking for.
+ * - The popup, welcome and privacy pages pass axe-core in light and dark.
+ *
+ * Guest Pass draws in closed shadow roots, so its pieces are read and clicked through the DevTools
+ * protocol, which sees inside them.
+ */
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { type BrowserContext, chromium, type Page, type Worker } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+/** axe-core's script, run in each extension page for the accessibility checks. */
+const AXE_SOURCE = readFileSync(
+  createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  "utf8",
+);
+
+/** The built extension, which `npm run e2e` writes before this test runs. */
+const BUILT_EXTENSION_FOLDER = join(import.meta.dirname, "..", "dist");
+
+/** The made-up shop's address. */
+const SHOP = "https://shop.example";
+
+/** A made-up news site, a made-up blog, and Google's sign-in address, served from made-up pages. */
+const NEWS = "https://ledger.example";
+const BLOG = "https://rye.example";
+const GOOGLE_CONSENT =
+  "https://accounts.google.com/o/oauth2/v2/auth?client_id=1&redirect_uri=https%3A%2F%2Fledger.example%2Fauth%2Fcallback&response_type=code&scope=openid%20email%20profile%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcontacts.readonly";
+
+/** The made-up pages, by the address they are served at. */
+const PAGES: Readonly<Record<string, string>> = {
+  [`${NEWS}/2026/river-towns`]: "news-sign-in-wall.html",
+  [`${BLOG}/rye-bread`]: "blog-share-links.html",
+  [`${SHOP}/account/login?return=checkout`]: "retailer-sign-in.html",
+  [`${SHOP}/checkouts/cn/abc`]: "shopify-checkout.html",
+  [`${SHOP}/checkout/`]: "woo-checkout.html",
+};
+
+/** A node as the DevTools protocol describes it. */
+interface DomNode {
+  readonly nodeName: string;
+  readonly nodeValue?: string;
+  readonly backendNodeId: number;
+  readonly attributes?: string[];
+  readonly children?: DomNode[];
+  readonly shadowRoots?: DomNode[];
+}
+
+let context: BrowserContext;
+let worker: Worker;
+let extensionId: string;
+
+beforeAll(async () => {
+  context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), "guest-pass-e2e-")), {
+    channel: "chromium",
+    locale: "en-US",
+    args: [
+      `--disable-extensions-except=${BUILT_EXTENSION_FOLDER}`,
+      `--load-extension=${BUILT_EXTENSION_FOLDER}`,
+    ],
+  });
+  const serve = (route: import("playwright").Route) => {
+    const fileName = PAGES[route.request().url()];
+    const body = fileName
+      ? readFileSync(join(import.meta.dirname, "pages", fileName), "utf8")
+      : `<!doctype html><html><head><title>Page</title></head><body><h1 id="landed">${new URL(route.request().url()).pathname}</h1></body></html>`;
+    return route.fulfill({ contentType: "text/html", body });
+  };
+  for (const site of [SHOP, NEWS, BLOG]) await context.route(`${site}/**`, serve);
+  await context.route("https://accounts.google.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head><title>Sign in with Google</title></head><body><main><h1 id="consent">Choose an account</h1></main></body></html>`,
+    }),
+  );
+  worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  extensionId = new URL(worker.url()).host;
+  const welcome = context.pages().find((page) => page.url().endsWith("/welcome.html"));
+  await welcome?.close();
+});
+
+afterAll(async () => {
+  await context.close();
+});
+
+/** The text under a node, shadow roots included. */
+function textOf(node: DomNode): string {
+  if (node.nodeName === "#text") return node.nodeValue ?? "";
+  if (node.nodeName === "STYLE") return "";
+  return [...(node.shadowRoots ?? []), ...(node.children ?? [])].map(textOf).join("");
+}
+
+/** Every node of the page, closed shadow roots included. */
+async function allNodes(page: Page): Promise<DomNode[]> {
+  const session = await context.newCDPSession(page);
+  try {
+    const { root } = (await session.send("DOM.getDocument", { depth: -1, pierce: true })) as {
+      root: DomNode;
+    };
+    const nodes: DomNode[] = [];
+    const visit = (node: DomNode): void => {
+      nodes.push(node);
+      for (const child of [...(node.shadowRoots ?? []), ...(node.children ?? [])]) visit(child);
+    };
+    visit(root);
+    return nodes;
+  } finally {
+    await session.detach();
+  }
+}
+
+/** The text of each of Guest Pass's pieces with this element name, in page order. */
+async function piecesText(page: Page, tagName: string): Promise<string[]> {
+  return (await allNodes(page))
+    .filter((node) => node.nodeName === tagName.toUpperCase())
+    .map((node) => textOf(node).replace(/\s+/g, " ").trim());
+}
+
+/** Click the button with these words inside one of Guest Pass's pieces. */
+async function clickOwnButton(page: Page, words: string, index = 0): Promise<void> {
+  const buttons = (await allNodes(page)).filter(
+    (node) => node.nodeName === "BUTTON" && textOf(node).trim() === words,
+  );
+  const button = buttons[index];
+  if (!button) throw new Error(`no button "${words}"`);
+  const session = await context.newCDPSession(page);
+  try {
+    await session.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: button.backendNodeId });
+    const { model } = (await session.send("DOM.getBoxModel", {
+      backendNodeId: button.backendNodeId,
+    })) as { model: { content: number[] } };
+    const [x1 = 0, y1 = 0, , , x3 = 0, y3 = 0] = model.content;
+    await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2);
+  } finally {
+    await session.detach();
+  }
+}
+
+/**
+ * Ask the front tab's content script for its report, from the service worker, as the popup does.
+ * Guest Pass has no `tabs` permission, so the tab is found as the active one, not by address.
+ */
+async function reportOf(page: Page): Promise<unknown> {
+  await page.bringToFront();
+  return worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id === undefined) return null;
+    return chrome.tabs.sendMessage(tab.id, { type: "guest-pass/get-report" });
+  });
+}
+
+/** Open a made-up page and wait for Guest Pass to read it. */
+async function openShopPage(address: string): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(address);
+  await page.waitForTimeout(700);
+  return page;
+}
+
+/** Whether each named box is ticked. */
+async function ticked(page: Page, ids: readonly string[]): Promise<boolean[]> {
+  return Promise.all(ids.map((id) => page.isChecked(`#${id}`)));
+}
+
+describe("Guest Pass, end to end", () => {
+  it("puts guest checkout first on a sign-in wall, and its button takes the store's guest link", async () => {
+    const page = await openShopPage(`${SHOP}/account/login?return=checkout`);
+    expect(await piecesText(page, "guest-pass-card")).toEqual([
+      "Guest checkout is available.Continue as guest×",
+    ]);
+    const cardIsFirst = await page.evaluate(() => {
+      const card = document.querySelector("guest-pass-card");
+      const form = document.getElementById("sign-in");
+      return card?.nextElementSibling === form && card?.getAttribute("aria-label") === "Guest Pass";
+    });
+    expect(cardIsFirst).toBe(true);
+    expect(await reportOf(page)).toMatchObject({ wall: "guest-put-first" });
+    await clickOwnButton(page, "Continue as guest");
+    await page.waitForURL(`${SHOP}/checkout/guest`);
+    expect(await page.locator("#landed").textContent()).toBe("/checkout/guest");
+    await page.close();
+  });
+
+  it("works on a news site's sign-in wall: the guest card, and what each sign-in shares", async () => {
+    const page = await openShopPage(`${NEWS}/2026/river-towns`);
+    expect(await piecesText(page, "guest-pass-card")).toEqual([
+      "You can go on without an account.Continue without an account×",
+    ]);
+    expect(await piecesText(page, "guest-pass-sign-in")).toEqual([
+      "What each sign-in shares" +
+        "Google: name, email address and profile picture." +
+        "Facebook: name, email address, profile picture, birthday and friends who use this site." +
+        "Apple: at least name and email address.Shares the leastApple lets you hide your email address.×",
+    ]);
+    const order = await page.evaluate(() =>
+      [...(document.getElementById("wall")?.children ?? [])].map(
+        (child) => child.id || child.tagName.toLowerCase(),
+      ),
+    );
+    expect(order).toEqual([
+      "h2",
+      "guest-pass-card",
+      "guest-pass-sign-in",
+      "social-row",
+      "email-form",
+      "p",
+    ]);
+    expect(await reportOf(page)).toMatchObject({
+      wall: "guest-put-first",
+      onCheckout: false,
+      signInButtons: 3,
+      mostPrivate: "Apple",
+    });
+    await clickOwnButton(page, "×", 1);
+    await expect.poll(() => piecesText(page, "guest-pass-sign-in")).toEqual([]);
+    expect(await piecesText(page, "guest-pass-card")).toHaveLength(1);
+    await page.close();
+  });
+
+  it("says on Google's own sign-in page what the site is asking for", async () => {
+    const page = await openShopPage(GOOGLE_CONSENT);
+    expect(await piecesText(page, "guest-pass-second-look")).toEqual([
+      "ledger.example is asking Google for name, email address, profile picture and your contacts.×",
+    ]);
+    expect(await reportOf(page)).toMatchObject({ secondLookFor: "ledger.example" });
+    await page.close();
+  });
+
+  it("stays quiet on a blog's share links", async () => {
+    const page = await openShopPage(`${BLOG}/rye-bread`);
+    expect(await piecesText(page, "guest-pass-sign-in")).toEqual([]);
+    expect(await piecesText(page, "guest-pass-card")).toEqual([]);
+    expect(await reportOf(page)).toMatchObject({ signInButtons: 0, wall: "none" });
+    await page.close();
+  });
+
+  it("hides the card when asked", async () => {
+    const page = await openShopPage(`${SHOP}/account/login?return=checkout`);
+    await clickOwnButton(page, "×");
+    await expect.poll(() => piecesText(page, "guest-pass-card")).toEqual([]);
+    await page.close();
+  });
+
+  it("unticks the store's sign-up boxes, leaves terms alone, and Undo ticks one again", async () => {
+    const page = await openShopPage(`${SHOP}/checkouts/cn/abc`);
+    expect(await ticked(page, ["marketing", "sms", "save", "billing", "terms"])).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(await piecesText(page, "guest-pass-note")).toEqual([
+      "Unticked by Guest Pass.Undo",
+      "Unticked by Guest Pass.Undo",
+      "Unticked by Guest Pass.Undo",
+    ]);
+    expect(await piecesText(page, "guest-pass-tag")).toEqual([]);
+    await clickOwnButton(page, "Undo", 0);
+    await expect.poll(() => page.isChecked("#marketing")).toBe(true);
+    await expect.poll(() => piecesText(page, "guest-pass-note")).toContain("Ticked again.");
+    await expect
+      .poll(() => reportOf(page))
+      .toMatchObject({ skippableFields: 1, untickedBoxes: 2, wall: "none" });
+    await page.close();
+  });
+
+  it("tags the personal fields a checkout doesn't require", async () => {
+    const page = await openShopPage(`${SHOP}/checkout/`);
+    expect(await piecesText(page, "guest-pass-tag")).toHaveLength(4);
+    const taggedLabels = await page.evaluate(() =>
+      [...document.querySelectorAll("guest-pass-tag")].map((tag) =>
+        tag.parentElement?.getAttribute("for"),
+      ),
+    );
+    expect(taggedLabels).toEqual([
+      "billing_phone",
+      "billing_birthday",
+      "billing_gender",
+      "order_heard",
+    ]);
+    expect(await page.isChecked("#createaccount")).toBe(false);
+    await page.close();
+  });
+
+  it("takes everything away, and ticks the boxes again, when switched off for the site", async () => {
+    const page = await openShopPage(`${SHOP}/checkouts/cn/abc`);
+    await worker.evaluate(async () => {
+      await chrome.storage.local.set({
+        guestPassSettings: {
+          isOn: true,
+          offSites: ["shop.example"],
+          tagFields: true,
+          untickBoxes: true,
+        },
+      });
+    });
+    await expect.poll(() => piecesText(page, "guest-pass-note")).toEqual([]);
+    expect(await ticked(page, ["marketing", "sms", "save"])).toEqual([true, true, true]);
+    expect(await reportOf(page)).toMatchObject({ isOff: true });
+    await worker.evaluate(() => chrome.storage.local.clear());
+    await page.close();
+  });
+
+  it("switches each part on and off from the popup", async () => {
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect
+      .poll(() => popup.locator("#page-line").textContent())
+      .toBe("Guest Pass works on web pages.");
+    await popup.locator("#tags-switch").click();
+    await expect
+      .poll(() => popup.locator("#tags-switch").getAttribute("aria-checked"))
+      .toBe("false");
+    await popup.locator("#main-switch").click();
+    await expect.poll(() => popup.locator("#boxes-switch").isDisabled()).toBe(true);
+    const stored = await worker.evaluate(() => chrome.storage.local.get("guestPassSettings"));
+    expect(stored).toEqual({
+      guestPassSettings: {
+        isOn: false,
+        offSites: [],
+        tagFields: false,
+        untickBoxes: true,
+        showSignInScope: true,
+      },
+    });
+    await worker.evaluate(() => chrome.storage.local.clear());
+    await popup.close();
+  });
+
+  for (const pageName of ["popup", "welcome", "privacy"] as const) {
+    it(`has no accessibility violations axe can find on the ${pageName} page, light and dark`, async () => {
+      for (const colorScheme of ["light", "dark"] as const) {
+        const page = await context.newPage();
+        await page.emulateMedia({ colorScheme });
+        await page.goto(`chrome-extension://${extensionId}/${pageName}.html`);
+        await page.waitForTimeout(200);
+        await page.evaluate(AXE_SOURCE);
+        const violations = (await page.evaluate(async () => {
+          const axe = (
+            window as unknown as { axe: { run: () => Promise<{ violations: unknown[] }> } }
+          ).axe;
+          const result = await axe.run();
+          return result.violations.map((violation) => {
+            const { id, nodes } = violation as { id: string; nodes: Array<{ target: string[] }> };
+            return `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`;
+          });
+        })) as string[];
+        expect(violations, `${pageName} (${colorScheme}): ${violations.join("; ")}`).toEqual([]);
+        await page.close();
+      }
+    });
+  }
+});

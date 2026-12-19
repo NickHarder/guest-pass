@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><title>Sign in · Made-up Retailer</title></head>
+<body>
+  <header><nav><a href="/account/login">Sign in</a> <a href="/cart">Cart (2)</a></nav></header>
+  <main>
+    <div class="auth-wrapper">
+      <h1>Sign in to check out</h1>
+      <form id="sign-in" action="/login" method="post">
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" autocomplete="email" />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" />
+        <button type="submit" class="primary">Sign in</button>
+      </form>
+      <div class="register">
+        <p>New here?</p>
+        <a class="button-secondary" href="/register">Create an account</a>
+      </div>
+      <p class="small-print">
+        <a id="guest" href="/checkout/guest">Continue as guest</a>
+      </p>
+    </div>
+  </main>
+  <footer><a href="/help">Help</a></footer>
+</body></html>
