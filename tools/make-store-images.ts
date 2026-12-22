@@ -122,8 +122,8 @@ async function main(): Promise<void> {
         croppedPicture(
           dataAddressOf(shots.formAfter),
           586,
-          { x: 0, y: 186, width: 586, height: 338 },
-          1.45,
+          { x: 13, y: 326, width: 560, height: 218 },
+          1.9,
         ),
       ),
     );

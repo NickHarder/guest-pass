@@ -61,9 +61,8 @@ async function ownElementBox(
 export interface Shots {
   /** The whole sign-in page with the card, 1060x700. */
   readonly signInWithCard: Buffer;
-  /** The sign-in panel without and with Guest Pass. */
+  /** The sign-in wall without Guest Pass. */
   readonly wallBefore: Buffer;
-  readonly wallAfter: Buffer;
   /** Where the store's own guest link sits in `wallBefore`, in CSS pixels. */
   readonly guestLinkInWall: { x: number; y: number; width: number; height: number };
   /** The card alone, a little of the page around it. */
@@ -143,15 +142,14 @@ export async function takeShots(): Promise<Shots> {
     };
     await setSiteOff(false);
     await page.waitForTimeout(800);
-    const wallAfter = await page.locator("main").screenshot();
     const signInWithCard = await page.screenshot();
     const cardBox = await ownElementBox(context, page, "guest-pass-card");
     const card = await page.screenshot({
       clip: {
-        x: cardBox.x - 24,
+        x: cardBox.x - 30,
         y: cardBox.y - 82,
-        width: cardBox.width + 48,
-        height: cardBox.height + 196,
+        width: cardBox.width + 60,
+        height: cardBox.height + 176,
       },
     });
 
@@ -207,7 +205,6 @@ export async function takeShots(): Promise<Shots> {
     return {
       signInWithCard,
       wallBefore,
-      wallAfter,
       guestLinkInWall,
       card,
       formBefore,
