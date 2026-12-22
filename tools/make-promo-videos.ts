@@ -82,7 +82,7 @@ const BRAND: FamilyBrand = {
   deepAccent: ACCENT_COLOR,
   brightAccent: BRIGHT_ACCENT_COLOR,
   tagline: "Skip the account. Or see what it takes.",
-  detail: "On any site that asks you to sign in.",
+  detail: "On sign-in pages in ten languages.",
 };
 
 /** The scenes, in order; a cut plays some of them. */
@@ -188,6 +188,11 @@ const WIDE_LAYOUT: Layout = {
   centred: false,
   upright: false,
 };
+/** The wall and the popup: the picture as large as the stage allows, so its words can be read. */
+const LARGE_PICTURE_LAYOUT: Layout = {
+  ...WIDE_LAYOUT,
+  picture: { left: 590, top: 24, width: 650, height: 662 },
+};
 /** The sign-in scene: its words above, so the panel's own words are as large as they can be. */
 const PANEL_LAYOUT: Layout = {
   ...WIDE_LAYOUT,
@@ -268,19 +273,19 @@ function guestRingHtml(shots: Shots, layout: Layout): string {
   return `<div class="pop" id="wall-ring" style="position:absolute;left:${(link.x - pad) * scale}px;top:${(link.y - pad) * scale}px;width:${(link.width + pad * 2) * scale}px;height:${(link.height + pad * 2) * scale}px;box-sizing:border-box;border:2.5px solid ${ACCENT_COLOR};border-radius:999px;box-shadow:0 0 0 2px ${BRIGHT_ACCENT_COLOR}"></div>`;
 }
 
-/** The middle of the store's guest link, in percent of the wall's picture, for the camera. */
-function guestLinkFocus(shots: Shots): { x: number; y: number } {
-  const link = shots.guestLinkInWall;
-  const wall = cssSizeOf(shots.wallBefore);
-  return {
-    x: ((link.x + link.width / 2) / wall.width) * 100,
-    y: Math.min(100, ((link.y + link.height / 2) / wall.height) * 100 + 2),
-  };
+/**
+ * How far the camera goes in on the foot of the wall, where the guest link is: until the line
+ * under the sign-in form is at the top. Every word below it is in the middle, so none is cut.
+ */
+function wallCameraScale(shots: Shots): number {
+  const { height } = cssSizeOf(shots.wallBefore);
+  return height / (height - shots.dividerInWall - 4);
 }
 
 /** The stage for a layout: every scene, the corner icon. */
 function stageHtmlOf(shots: Shots, layout: Layout): string {
-  const wallPlace = picturePlace(layout, shots.wallBefore);
+  const largeLayout = layout.upright ? layout : LARGE_PICTURE_LAYOUT;
+  const wallPlace = picturePlace(largeLayout, shots.wallBefore);
   const strokeBox = {
     left: wallPlace.left - 20,
     top: wallPlace.top + wallPlace.height * 0.3,
@@ -295,8 +300,8 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
   ${cornerIconHtml(BRAND)}
 
   <div class="scene" id="wall">
-    ${wordsHtml(layout, "wall", "Just want to buy it?", "47% of stores don’t put guest checkout first.", "The guest option is hiding.")}
-    ${pictureHtml("wall-picture", shots.wallBefore, layout, "", guestRingHtml(shots, layout))}
+    ${wordsHtml(largeLayout, "wall", "Just want to buy it?", "47% of stores don’t put guest checkout first.", "The guest option is hiding.")}
+    ${pictureHtml("wall-picture", shots.wallBefore, largeLayout, "", guestRingHtml(shots, largeLayout))}
   </div>
 
   ${
@@ -312,7 +317,7 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
   }
 
   <div class="scene" id="swap">
-    ${pictureHtml("swap-before", shots.wallBefore, layout)}
+    ${pictureHtml("swap-before", shots.wallBefore, largeLayout)}
     ${pictureHtml("swap-after", shots.card, layout, "opacity:0")}
     ${subtractStrokeHtml("swap-stroke", BRAND, strokeBox)}
     ${wordsHtml(layout, "swap", "Check out. Skip the account.", "Guest Pass puts the store’s own guest option on top.")}
@@ -328,7 +333,7 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
 
   <div class="scene" id="control">
     ${wordsHtml(layout, "control", "On or off, site by site.", "Turn off any part you don’t want.")}
-    ${pictureHtml("control-picture", shots.popup, layout)}
+    ${pictureHtml("control-picture", shots.popupSwitches, largeLayout)}
   </div>`
   }
 
@@ -366,8 +371,8 @@ function animationsOf(cut: Cut, shots: Shots): StageAnimation[] {
     animations.push(sceneShown(`#${sceneName}`, startSeconds, endSeconds, cut.totalSeconds));
     if (sceneName === "wall") {
       // The question, then the camera goes in on the tiny link, and the answer lands with it.
-      const cameraStarts = startSeconds + 0.7;
-      const foundAt = cameraStarts + 1.3;
+      const cameraStarts = startSeconds + 1.1;
+      const foundAt = cameraStarts + 0.9;
       animations.push(shownUntil("#wall-caption", startSeconds, foundAt));
       animations.push(shownOnCut("#wall-picture", startSeconds));
       animations.push(
@@ -375,8 +380,8 @@ function animationsOf(cut: Cut, shots: Shots): StageAnimation[] {
           "#wall-picture-camera",
           cameraStarts,
           foundAt + 0.1,
-          guestLinkFocus(shots),
-          2.3,
+          { x: 50, y: 100 },
+          wallCameraScale(shots),
         ),
       );
       animations.push(slammedIn("#wall-caption-2", foundAt));

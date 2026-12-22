@@ -13,6 +13,7 @@ import {
   isHidden,
   isInPageChrome,
   isOwnElement,
+  spacedText,
 } from "./page-layout.ts";
 import type { PageRoot } from "./page-roots.ts";
 import { type Provider, readConsentAddress, type Sharing, sharingFor } from "./sign-in-scope.ts";
@@ -86,13 +87,6 @@ const SITE_AUTH_LINK =
 /** Which provider a set of words names, if any. */
 function providerNamed(words: string): Provider | null {
   return PROVIDER_WORDS.find(([, name]) => name === words)?.[0] ?? null;
-}
-
-/** The text under a node, each piece apart: a button's logo title and its words don't run together. */
-function spacedText(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
-  if (/^(?:style|script|noscript)$/i.test(node.nodeName)) return "";
-  return [...node.childNodes].map(spacedText).join(" ");
 }
 
 /** Every way a button names itself, normalized: its label, the words it shows, its logo. */

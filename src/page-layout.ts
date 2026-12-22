@@ -101,3 +101,10 @@ export function anchorWithRoom(anchor: HTMLElement): HTMLElement {
     place = parent;
   }
 }
+
+/** The text under a node, each piece apart: a button's logo title and its words don't run together. */
+export function spacedText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  if (/^(?:style|script|noscript)$/i.test(node.nodeName)) return "";
+  return [...node.childNodes].map(spacedText).join(" ");
+}

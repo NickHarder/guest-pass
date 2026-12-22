@@ -30,7 +30,7 @@ const GUEST_PATTERNS: readonly RegExp[] = [
 
 /** Words that make a control about guest checkout rather than a way into it: help, order lookup. */
 const ABOUT_GUESTS =
-  /\b(?:how|why|what|can|can't|cannot|is|are|does|about|learn|help|faqs?|policy|track|tracking|status|find|look ?up|returns?|past|previous)\b/;
+  /\b(?:how|why|what|can|can't|cannot|is|are|does|enable|disable|allow|about|learn|help|faqs?|policy|track|tracking|status|find|look ?up|returns?|past|previous)\b/;
 
 /** The same in the other languages, whose words can mean something else in English. */
 const ABOUT_GUESTS_ELSEWHERE = new RegExp(`\\b(?:${inEveryLanguage("aboutGuests")})(?!\\w)`);
@@ -120,9 +120,6 @@ const SIGN_IN_PHRASES: readonly string[] = [
 
 /** Words in a checkbox's label that create an account, keep your details or sign you up. */
 const SIGN_UP_BOX_PHRASES: readonly string[] = [
-  "create an account",
-  "create account",
-  "create my account",
   "save my information",
   "save my info",
   "save my details",
@@ -161,6 +158,44 @@ const SIGN_UP_BOX_PHRASES: readonly string[] = [
   "updates",
 ];
 
+/** "Create an account", "Create a customer account", "Create your free store account". */
+const CREATE_ACCOUNT_PATTERN =
+  /\b(?:create|open|register(?: for)?|set up) (?:an? |my |your )?(?:\w+ ){0,2}account\b/;
+
+/**
+ * "Don't create an account", "I do not want offers", "Unsubscribe": ticked, these keep you out of
+ * something, so unticking one would sign you up. "We do not share it" is only a promise.
+ */
+const OPT_OUT_PATTERN =
+  /(?<!\b(?:we|we'll|and|that|which) )\b(?:(?:do|does|would|will) not|don't|dont|wouldn't|won't|never|no longer|rather not|prefer not|opt me out|no,? thanks|continue without)\b|^(?:please )?(?:unsubscribe|opt[ -]out|no|stop|without|decline)\b/;
+const OPT_OUT_ELSEWHERE = new RegExp(`\\b(?:${inEveryLanguage("optOut")})(?!\\w)`);
+
+/** "Don't miss our offers", "Verpassen Sie keine Angebote": not a refusal, though it has a "not". */
+const MISS_OUT_PATTERN =
+  /\b(?:miss|verpass\w*|rate[rz]|manque[rz]|(?:te )?pierdas|perder\w*|perca|mis|missen|przegap\w*|missa|glip)\b/;
+
+/** "Untick if you don't want offers": ticked, it signs you up, whatever follows. */
+const ASKS_TO_UNTICK =
+  /\b(?:untick|uncheck|unselect|deselect|decochez|desmarque|abwahlen|deseleziona\w*|odznacz|avmarkera)\b|hakchen entfernen|vink .{0,20}\buit\b|fjern markeringen/;
+
+/** Fewer words than this are "Yes, please!" or a heading, not what a label has to say. */
+const SENTENCE_WORDS_MINIMUM = 3;
+
+/** What a label says first; "You can unsubscribe at any time" comes after and changes nothing. */
+function firstSentence(words: string): string {
+  const sentences = words.split(/[.!?;(\u2013\u2014]/).map((sentence) => sentence.trim());
+  return (
+    sentences.find((sentence) => sentence.split(" ").length >= SENTENCE_WORDS_MINIMUM) ?? words
+  );
+}
+
+/** Whether a checkbox's normalized words say that ticking it keeps you out of something. */
+function isOptOutWords(words: string): boolean {
+  const first = firstSentence(words);
+  if (ASKS_TO_UNTICK.test(words) || MISS_OUT_PATTERN.test(first)) return false;
+  return OPT_OUT_PATTERN.test(first) || OPT_OUT_ELSEWHERE.test(first);
+}
+
 /** Words in a checkbox's label that mean Guest Pass must leave the box alone, whatever else it says. */
 const PROTECTED_BOX_PHRASES: readonly string[] = [
   "terms",
@@ -192,6 +227,19 @@ const PROTECTED_BOX_PHRASES: readonly string[] = [
   "reminder",
   "reminders",
   "security",
+  "ticket",
+  "tickets",
+  "package",
+  "parcel",
+  "pickup",
+  "pick up",
+  "invoice",
+  "refund",
+  "appointment",
+  "reservation",
+  "my booking",
+  "prescription",
+  "back in stock",
 ];
 
 /** Words that agree to something, protected unless what they agree to is being sent messages. */
@@ -211,10 +259,34 @@ export function isSignUpBoxWords(words: string): boolean {
   if (containsPhrase(words, PROTECTED_BOX_PHRASES) || PROTECTED_BOX_ELSEWHERE.test(words)) {
     return false;
   }
+  if (isOptOutWords(words)) return false;
   const agrees = containsPhrase(words, AGREEMENT_PHRASES) || AGREEMENT_ELSEWHERE.test(words);
   const wantsMessages = WANTS_MESSAGES_PATTERN.test(words) || WANTS_MESSAGES_ELSEWHERE.test(words);
   if (agrees && !wantsMessages) return false;
-  return containsPhrase(words, SIGN_UP_BOX_PHRASES) || SIGN_UP_BOX_ELSEWHERE.test(words);
+  return (
+    containsPhrase(words, SIGN_UP_BOX_PHRASES) ||
+    CREATE_ACCOUNT_PATTERN.test(words) ||
+    SIGN_UP_BOX_ELSEWHERE.test(words)
+  );
+}
+
+/** "Subscribe", "Sign up for our newsletter": a form that is itself the newsletter's. */
+const SUBSCRIBE_WORDS = new RegExp(
+  `^(?:subscribe|(?:sign (?:me )?up|join|register) (?:for|to) .*(?:newsletter|updates|emails?|mailing list)|join (?:the|our) (?:mailing )?list|${inEveryLanguage("subscribe")})(?!\\w)`,
+);
+
+/** Whether a button's normalized words send for a newsletter, which is then what you came for. */
+export function isSubscribeWords(words: string): boolean {
+  return SUBSCRIBE_WORDS.test(words);
+}
+
+/** Mail from others, which nobody signs up to a newsletter for. */
+const FROM_OTHERS_WORDS =
+  /\b(?:partners?|partnern|partnerow|third[ -]part(?:y|ies)|partenaires?|socios|terceros|terz[ei]|derden|parceiros|terceiros)\b/;
+
+/** Whether a box's normalized words are about mail from somebody else. */
+export function isFromOthersWords(words: string): boolean {
+  return FROM_OTHERS_WORDS.test(words);
 }
 
 /** Words that say a field may be left empty, and words that say it may not. */

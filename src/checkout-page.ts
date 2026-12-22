@@ -14,9 +14,11 @@ import {
   isHidden,
   isInPageChrome,
   isOwnElement,
+  spacedText,
 } from "./page-layout.ts";
 import type { PageRoot } from "./page-roots.ts";
 import {
+  isFromOthersWords,
   isGuestWords,
   isNotPersonalWords,
   isOnlyGuestWords,
@@ -24,6 +26,7 @@ import {
   isSignInWords,
   isSignUpBoxWords,
   isSkipWords,
+  isSubscribeWords,
   mayBeAboutSigningIn,
   namesWhomYouSignInWith,
   normalizeWords,
@@ -73,7 +76,12 @@ export function controlWords(control: Element): string {
     if (control.type === "radio" || control.type === "checkbox") return fieldLabelText(control);
     return control.value || control.getAttribute("aria-label") || "";
   }
-  return control.getAttribute("aria-label") || control.textContent || "";
+  return control.getAttribute("aria-label") || shownText(control);
+}
+
+/** An element's text, with a space where one piece ends: "newsletter<br>You may unsubscribe". */
+function shownText(element: Element): string {
+  return element.childElementCount > 0 ? spacedText(element) : (element.textContent ?? "");
 }
 
 /** Everything a shopper can press. */
@@ -117,6 +125,32 @@ function isProviderSignIn(control: Element): boolean {
   return namesWhomYouSignInWith(normalizeWords(controlWords(control)));
 }
 
+/** Whether a password is asked for together with a name or an email address. */
+function asksWhoToo(passwordField: HTMLInputElement): boolean {
+  const form = passwordField.form ?? dialogOf(passwordField) ?? passwordField.ownerDocument;
+  return [
+    ...form.querySelectorAll<HTMLInputElement>(
+      `input:not([type]), input[type="text"], input[type="email"], input[type="tel"]`,
+    ),
+  ].some((field) => !isHidden(field));
+}
+
+/** From this many fields on, a guest button sends a form the shopper fills in first. */
+const GUEST_FORM_FIELDS_MINIMUM = 3;
+
+/**
+ * The first field to fill in, when a guest control sends a whole form ("Place order as guest"
+ * under an address): pressing that for the shopper could place the order.
+ */
+export function firstFieldOfGuestForm(guestControl: HTMLElement): HTMLElement | null {
+  if (!guestControl.matches(SUBMIT_SELECTOR)) return null;
+  const { form } = guestControl as HTMLButtonElement;
+  const fields = [...(form?.querySelectorAll<FillableField>(FILLABLE_SELECTOR) ?? [])].filter(
+    (field) => field.type !== "password" && isFillable(field),
+  );
+  return fields.length >= GUEST_FORM_FIELDS_MINIMUM ? (fields[0] ?? null) : null;
+}
+
 /**
  * Read whether the page is a sign-in wall and where its guest option is. Words are checked before
  * anything is measured, so a long page costs little.
@@ -138,8 +172,9 @@ export function readSignInWall(root: PageRoot): WallReading {
   ].filter((field) => !isHidden(field) && !isOwnElement(field));
   if (passwordFields.length + signInControls.length === 0) return { kind: "none" };
 
-  // "Skip for now" ends many things that aren't a sign-in, so it needs a password or a provider.
-  const isSurelySignIn = passwordFields.length > 0 || signInControls.some(isProviderSignIn);
+  // "Skip for now" ends many things that aren't a sign-in, such as choosing a new password, so it
+  // needs a password beside your name or email address, or a provider.
+  const isSurelySignIn = passwordFields.some(asksWhoToo) || signInControls.some(isProviderSignIn);
   const guestControl = guestControls[0] ?? (isSurelySignIn ? skipControls[0] : undefined);
   if (!guestControl) {
     return passwordFields.length > 0 ? { kind: "wall-without-guest" } : { kind: "none" };
@@ -162,7 +197,7 @@ export function readSignInWall(root: PageRoot): WallReading {
 /** The visible text that labels a field: its `<label>`, `aria-labelledby`, `aria-label`, then placeholder. */
 export function fieldLabelText(field: Element): string {
   const label = fieldLabelElement(field);
-  const labelText = label?.textContent?.trim();
+  const labelText = label && shownText(label).trim();
   if (labelText) return labelText;
   return (
     field.getAttribute("aria-label") ||
@@ -181,8 +216,9 @@ export function fieldLabelElement(field: Element): HTMLElement | null {
     const element = first ? root.getElementById(first) : null;
     if (element) return element;
   }
-  const labels = (field as HTMLInputElement).labels;
-  return labels?.[0] ?? field.closest("label");
+  // A drawn box often has two labels: an empty one for its picture, then its words.
+  const labels = [...((field as HTMLInputElement).labels ?? [])];
+  return labels.find((label) => label.textContent?.trim()) ?? labels[0] ?? field.closest("label");
 }
 
 /** Which personal field a field is, if any. */
@@ -259,6 +295,17 @@ function mayBeRequired(field: Element): boolean {
   });
 }
 
+/** The words in a field's own row, where some stores put "Optional" on the field's far side. */
+function rowText(field: Element): string {
+  let text = "";
+  let row: Element | null = field.parentElement;
+  for (let level = 0; row && level < FIELD_ROW_LEVELS; level += 1, row = row.parentElement) {
+    if (row.querySelectorAll("input:not([type=hidden]), select, textarea").length > 1) break;
+    text = spacedText(row);
+  }
+  return text;
+}
+
 /** Whether the store says a field is optional. */
 export function storeSaysOptional(field: Element): boolean {
   return saysOptional(fieldMarkingText(field));
@@ -332,9 +379,9 @@ export function readSkippableFields(root: PageRoot): SkippableField[] {
       kind,
       tagAnchor: visibleLabel ?? field,
       tagPlace: visibleLabel ? "in-label" : "after-field",
-      storeSaysOptionalVisibly: saysOptional(
-        visibleLabel?.textContent ?? field.getAttribute("placeholder") ?? "",
-      ),
+      storeSaysOptionalVisibly:
+        saysOptional(visibleLabel?.textContent ?? field.getAttribute("placeholder") ?? "") ||
+        saysOptional(rowText(field)),
     });
   }
   return skippable;
@@ -357,6 +404,10 @@ const OWN_CHOICES_ADDRESS = new RegExp(
   "i",
 );
 
+/** Addresses where an account is made, so "Save" makes it rather than keeping your choices. */
+const SIGN_UP_ADDRESS =
+  /regist|sign-?up|(?:create|new)-?(?:an-)?account|join|inscri|iscri|konto-(?:erstellen|anlegen)|creer|crear|cadastr|rejestr|opret/i;
+
 /** The buttons that send a form. */
 const SUBMIT_SELECTOR = `button:not([type="button"], [type="reset"]), input[type="submit"]`;
 
@@ -374,9 +425,32 @@ export function isOnSignUpForm(box: HTMLInputElement): boolean {
     `input[type="email"], input[type="password"], input[type="tel"], input[autocomplete*="email"], input[autocomplete*="name"], input[name*="email" i]`,
   );
   if (!asksWhoYouAre) return false;
-  return ![...container.querySelectorAll(SUBMIT_SELECTOR)].some((button) =>
-    isSaveChoicesWords(normalizeWords(controlWords(button))),
+  const buttonWords = [...container.querySelectorAll(SUBMIT_SELECTOR)].map((button) =>
+    normalizeWords(controlWords(button)),
   );
+  // On a newsletter's own form, the newsletter is what you came for; its partners' mail isn't.
+  const isNewsletterForm =
+    !container.querySelector(`input[type="password"]`) && buttonWords.some(isSubscribeWords);
+  if (isNewsletterForm) return isFromOthersWords(boxWords(box));
+  return SIGN_UP_ADDRESS.test(pathname) || !buttonWords.some(isSaveChoicesWords);
+}
+
+/**
+ * Whether a tick found on a page is likely the shopper's own. A form sent back with a mistake in it
+ * comes back filled in, and Chrome fills in again what you had chosen when you go back to a page.
+ */
+export function isLikelyOwnTick(box: HTMLInputElement): boolean {
+  const { defaultView: view, location, referrer } = box.ownerDocument;
+  const [arrival] = (view?.performance.getEntriesByType("navigation") ??
+    []) as PerformanceNavigationTiming[];
+  const cameAgain = arrival?.type === "back_forward" || arrival?.type === "reload";
+  if (cameAgain && !box.defaultChecked) return true;
+  if (!URL.canParse(referrer)) return false;
+  const from = new URL(referrer);
+  if (from.origin !== location.origin || from.pathname !== location.pathname) return false;
+  // Whether the store filled the address in, never what it says.
+  const filledIn = `:is([type="email"], [autocomplete*="email"], [name*="email" i])[value]:not([value=""])`;
+  return Boolean(box.form?.querySelector(`input${filledIn}`));
 }
 
 /** Every sign-up box on screen, ticked or not. A box drawn by its label counts as on screen. */

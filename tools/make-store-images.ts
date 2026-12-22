@@ -3,7 +3,7 @@
  * family's shared frames (`tools/store-frames.ts`, the same file in every extension of the family)
  * and in the brand guide's order: (1) the effect, the card over a made-up shop's sign-in wall;
  * (2) what each sign-in shares, on a made-up news site's wall; (3) the checkout form with its tags and unticked
- * boxes; (4) control, the popup on the news site; (5) privacy, the closing line over four short facts. Then the
+ * boxes; (4) control, the top of the popup on the news site; (5) privacy, the closing line over four short facts. Then the
  * 440x280 small promo tile and the 1400x560 marquee tile. The shop and the news site are made up (`store/demo-*.html`).
  *
  * Run after `npm run build`: `node tools/make-store-images.ts` (needs Playwright's Chromium).
@@ -96,8 +96,8 @@ async function main(): Promise<void> {
         croppedPicture(
           dataAddressOf(shots.signInWithCard),
           1060,
-          { x: 272, y: 80, width: 516, height: 372 },
-          1.3,
+          { x: 272, y: 80, width: 516, height: 340 },
+          1.5,
         ),
       ),
     );
@@ -131,8 +131,8 @@ async function main(): Promise<void> {
       "screenshot-4-control.png",
       await screenshot(
         "On or off, site by site.",
-        "See what it did on the page. Turn off any part.",
-        cardPicture(dataAddressOf(shots.popup), 320 * 1.6, area),
+        "And see what it did on the page you’re on.",
+        cardPicture(dataAddressOf(shots.popupTop), 860, area),
       ),
     );
     writeStoreImage(

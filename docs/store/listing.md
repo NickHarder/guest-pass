@@ -41,7 +41,8 @@ On pages that ask you to sign in or sign up, shows the site's no-account option,
   would do, and some sites keep their sign-in form in a frame from another address. It does nothing
   in a frame too small to hold a form. It reads the page's buttons, links, labels, checkboxes and address, and which
   checkboxes the person clicks, so it never unticks one they chose. It reads nothing the person
-  types. It reads the words of each control first
+  types. When a store sends a form back, it checks that the person came from that same page and that
+  the email box is filled in, not what is in it, to leave the person's own ticks alone. It reads the words of each control first
   and measures only the few that match, and draws nothing where there is nothing to help with.
 - **activeTab** and **scripting**: when the person presses "Check this page" in the popup, Guest
   Pass reads that one tab once, for a tab opened before it was installed.
@@ -100,11 +101,11 @@ and `node tools/make-promo-videos.ts` after `npm run build`:
 | `store/images/screenshot-1-effect.png` | "Check out as a guest, first." The sign-in page with the card on top. |
 | `store/images/screenshot-2-sign-in.png` | "See what each sign-in shares." The panel on the news site's sign-in wall: Google, Facebook with birthday and friends in bold, Apple marked "Shares the least". |
 | `store/images/screenshot-3-form.png` | "Skip what the store doesn’t need." Phone and birthday tagged Optional, the create-account box unticked. |
-| `store/images/screenshot-4-control.png` | "On or off, site by site." The popup reporting on the news site. |
+| `store/images/screenshot-4-control.png` | "On or off, site by site." The top of the popup, reporting on the news site. |
 | `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The icon and four facts: keeps nothing it reads, never reads what you type, never fills in or sends a form, no account and no tracking. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in olive. |
 | `store/images/marquee-tile-1400x560.png` | Marquee tile, in olive: icon, name, "An extension by Nick Harder" and the card on the sign-in page. |
-| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in G major: "Just want to buy it?", the camera going in on the tiny guest link ("The guest option is hiding."), the blade cutting the page as the one with the card flies in ("Check out. Skip the account."), the sourced 24%, the sign-in panel ("See what each sign-in shares."), the popup, the end card ("Skip the account. Or see what it takes." "On any site that asks you to sign in."). |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in G major: "Just want to buy it?", the camera going in on the tiny guest link ("The guest option is hiding."), the blade cutting the page as the one with the card flies in ("Check out. Skip the account."), the sourced 24%, the sign-in panel ("See what each sign-in shares."), the popup, the end card ("Skip the account. Or see what it takes." "On sign-in pages in ten languages."). |
 | `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the hidden link, the cut, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
