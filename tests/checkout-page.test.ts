@@ -77,6 +77,16 @@ describe("readSignInWall", () => {
     expect(reading.guestAlreadyFirst).toBe(true);
   });
 
+  it("needs no card once the guest choice is made, as OpenCart's register form offers it", () => {
+    const form = (checked: string) =>
+      readSignInWall(
+        loadMain(`<form><input type="radio" name="account" id="register"><label for="register">Register Account</label>
+          <input type="radio" name="account" id="guest" ${checked}><label for="guest">Guest Checkout</label></form>`),
+      );
+    expect(form("")).toMatchObject({ kind: "wall", guestAlreadyFirst: false });
+    expect(form("checked")).toMatchObject({ kind: "wall", guestAlreadyFirst: true });
+  });
+
   it("says when a sign-in wall has no guest option", () => {
     expect(readSignInWall(loadPage("no-guest.html")).kind).toBe("wall-without-guest");
   });

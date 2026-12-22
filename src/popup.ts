@@ -73,7 +73,9 @@ async function askReport(): Promise<PageReport | null> {
   if (activeTab?.id === undefined) return null;
   try {
     const message: GuestPassMessage = { type: "guest-pass/get-report" };
-    const answer = (await chrome.tabs.sendMessage(activeTab.id, message)) as PageReport | undefined;
+    const answer = (await chrome.tabs.sendMessage(activeTab.id, message, {
+      frameId: 0,
+    })) as PageReport | undefined;
     return answer ?? null;
   } catch {
     return null;

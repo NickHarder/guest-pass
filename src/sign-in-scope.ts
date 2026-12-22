@@ -92,6 +92,7 @@ const SCOPE_WORDS: Readonly<Record<Provider, Readonly<Record<string, string | nu
     spreadsheets: "your Google Sheets, with changes",
     "spreadsheets.readonly": "your Google Sheets",
     tasks: "your Google Tasks, with changes",
+    "cloud-platform": "your Google Cloud projects and data, with changes",
     "mail.google.com": "all your Gmail, with changes",
     "gmail.metadata": "who you email and when",
     "gmail.compose": "sending email as you",

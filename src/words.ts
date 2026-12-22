@@ -1,8 +1,9 @@
 /**
- * The words Guest Pass reads a sign-in wall or a checkout by. Every list and pattern is lower case,
- * with spaces collapsed, and is matched against a control's or a label's text after `normalizeWords`. English only for now;
- * another language is another set of these lists.
+ * The words Guest Pass reads a sign-in wall or a checkout by: English here, nine more languages in
+ * `languages.ts`. Every list and pattern is lower case without accents, with spaces collapsed, and
+ * is matched against a control's or a label's text after `normalizeWords`.
  */
+import { inEveryLanguage, LANGUAGES } from "./languages.ts";
 
 /** What a person does as a guest or without an account. */
 const GUEST_VERBS =
@@ -17,31 +18,87 @@ const GUEST_PATTERNS: readonly RegExp[] = [
   /\bguest check[ -]?out\b/,
   /\bskip (?:the )?(?:sign[ -]?(?:in|up)|log[ -]?in|registration)\b/,
   /^(?:i'm|i am) a guest$/,
+  ...Object.values(LANGUAGES).flatMap(({ guestVerbs, asGuest, withoutAccount, guestCheckout }) => {
+    const freely = `(?:${asGuest}|${withoutAccount})`;
+    return [
+      new RegExp(`\\b(?:${guestVerbs})(?: \\S+){0,3} ${freely}(?!\\w)`),
+      new RegExp(`\\b${freely}(?: \\S+){0,3} (?:${guestVerbs})(?!\\w)`),
+      new RegExp(`^(?:${guestCheckout})$`),
+    ];
+  }),
 ];
 
 /** Words that make a control about guest checkout rather than a way into it: help, order lookup. */
 const ABOUT_GUESTS =
   /\b(?:how|why|what|can|can't|cannot|is|are|does|about|learn|help|faqs?|policy|track|tracking|status|find|look ?up|returns?|past|previous)\b/;
 
+/** The same in the other languages, whose words can mean something else in English. */
+const ABOUT_GUESTS_ELSEWHERE = new RegExp(`\\b(?:${inEveryLanguage("aboutGuests")})(?!\\w)`);
+
 /** Whether a control's normalized words take you on without an account. */
 export function isGuestWords(words: string): boolean {
-  return GUEST_PATTERNS.some((pattern) => pattern.test(words)) && !ABOUT_GUESTS.test(words);
-}
-
-/** Whether a control's normalized words put something off, which on a sign-in wall skips it. */
-export function isSkipWords(words: string): boolean {
-  return /^(?:skip|skip for now|skip this step|not now|maybe later)$/.test(words);
-}
-
-/** A quick look at a control's words as shown, before the slower reading of them. */
-export function mayBeAboutSigningIn(shownWords: string): boolean {
-  return /guest|visitor|account|sign|log|regist|skip|not now|later|join|member|continue/i.test(
-    shownWords,
+  return (
+    GUEST_PATTERNS.some((pattern) => pattern.test(words)) &&
+    !ABOUT_GUESTS.test(words) &&
+    !ABOUT_GUESTS_ELSEWHERE.test(words)
   );
 }
 
+/** "Guest" on its own, which counts on a radio button or a tab. */
+const ONLY_GUEST = new RegExp(
+  `^(?:(?:as )?(?:a )?guest|gast|invite|invitado|ospite|convidado|visitante|gosc|gaest|${inEveryLanguage("asGuest")})$`,
+);
+
+/** Whether a choice's normalized words are just "Guest" or "As a guest". */
+export function isOnlyGuestWords(words: string): boolean {
+  return ONLY_GUEST.test(words);
+}
+
+/** A skip in any language, as a control's whole words. */
+const SKIP_WORDS = new RegExp(
+  `^(?:skip|skip for now|skip this step|not now|maybe later|${inEveryLanguage("skip")})$`,
+);
+
+/** Whether a control's normalized words put something off, which on a sign-in wall skips it. */
+export function isSkipWords(words: string): boolean {
+  return SKIP_WORDS.test(words);
+}
+
+/** The beginnings of every word that matters on a sign-in wall, as shown, accents and all. */
+const SIGN_IN_HINT = new RegExp(
+  [
+    "guest|visit|account|sign|log|regist|skip|not now|later|join|member|continue",
+    "gast|g[äæ]st|go[śs][ćc]|invit|ospite|convidad|besucher|bezoeker|bes[öø]g|bes[öø]k",
+    "konto|kont[aą]|compte|cuenta|conta|profil|kunde|client",
+    "anmeld|aanmeld|meld je|tilmeld|connect|connex|identifi|inscri|iscri|sesi[óo]n|sess[ãa]o",
+    "acced|access|acess|entra|cadastr|rejestr|opret|weiter|contin|kontyn|forts|doorgaan|verder",
+    "[üu]berspring|jetzt|sp[äa]ter|passer|ignor|plus tard|maintenant|omitir|salta|ahora|tarde|tardi|non ora|oversla|niet|pular|agora|pomi[ńn]|teraz|p[óo][źz]niej|hoppa|senar|spring over|ikke|sener",
+  ].join("|"),
+  "i",
+);
+
+/** A quick look at a control's words as shown, before the slower reading of them. */
+export function mayBeAboutSigningIn(shownWords: string): boolean {
+  return SIGN_IN_HINT.test(shownWords);
+}
+
+/** Words that sign you in or make an account, in the other languages. */
+const SIGN_IN_ELSEWHERE = new RegExp(
+  `(?:^|[^\\w'-])(?:${inEveryLanguage("signIn")}|${inEveryLanguage("beforeProvider")})(?![\\w'-])`,
+);
+
+/** Whether a control's normalized words sign you in or make an account. */
+export function isSignInWords(words: string): boolean {
+  return containsPhrase(words, SIGN_IN_PHRASES) || SIGN_IN_ELSEWHERE.test(words);
+}
+
+/** Whether a sign-in control's normalized words say whom you sign in with. */
+export function namesWhomYouSignInWith(words: string): boolean {
+  return / (?:with|mit|uber|avec|via|con|tramite|met|com|przez|za pomoca|z|med) /.test(words);
+}
+
 /** Words on a control that signs you in or makes an account. */
-export const SIGN_IN_PHRASES: readonly string[] = [
+const SIGN_IN_PHRASES: readonly string[] = [
   "sign in",
   "sign-in",
   "signin",
@@ -62,7 +119,7 @@ export const SIGN_IN_PHRASES: readonly string[] = [
 ];
 
 /** Words in a checkbox's label that create an account, keep your details or sign you up. */
-export const SIGN_UP_BOX_PHRASES: readonly string[] = [
+const SIGN_UP_BOX_PHRASES: readonly string[] = [
   "create an account",
   "create account",
   "create my account",
@@ -105,7 +162,7 @@ export const SIGN_UP_BOX_PHRASES: readonly string[] = [
 ];
 
 /** Words in a checkbox's label that mean Guest Pass must leave the box alone, whatever else it says. */
-export const PROTECTED_BOX_PHRASES: readonly string[] = [
+const PROTECTED_BOX_PHRASES: readonly string[] = [
   "terms",
   "privacy policy",
   "conditions",
@@ -138,17 +195,76 @@ export const PROTECTED_BOX_PHRASES: readonly string[] = [
 ];
 
 /** Words that agree to something, protected unless what they agree to is being sent messages. */
-export const AGREEMENT_PHRASES: readonly string[] = ["i agree", "i accept", "i confirm", "consent"];
+const AGREEMENT_PHRASES: readonly string[] = ["i agree", "i accept", "i confirm", "consent"];
 
 /** "I agree to receive marketing emails": a sign-up, though it says "I agree". */
-export const WANTS_MESSAGES_PATTERN = /\bto (?:receive|receiving|get|be sent|be contacted)\b/;
+const WANTS_MESSAGES_PATTERN = /\bto (?:receive|receiving|get|be sent|be contacted)\b/;
+
+/** The same kinds of words in a checkbox's label, in the other languages. */
+const SIGN_UP_BOX_ELSEWHERE = new RegExp(`\\b(?:${inEveryLanguage("signUpBox")})(?!\\w)`);
+const PROTECTED_BOX_ELSEWHERE = new RegExp(`\\b(?:${inEveryLanguage("protectedBox")})(?!\\w)`);
+const AGREEMENT_ELSEWHERE = new RegExp(`\\b(?:${inEveryLanguage("agreement")})(?!\\w)`);
+const WANTS_MESSAGES_ELSEWHERE = new RegExp(`\\b(?:${inEveryLanguage("wantsMessages")})(?!\\w)`);
+
+/** Whether a checkbox's normalized words sign you up, and aren't ones Guest Pass must leave alone. */
+export function isSignUpBoxWords(words: string): boolean {
+  if (containsPhrase(words, PROTECTED_BOX_PHRASES) || PROTECTED_BOX_ELSEWHERE.test(words)) {
+    return false;
+  }
+  const agrees = containsPhrase(words, AGREEMENT_PHRASES) || AGREEMENT_ELSEWHERE.test(words);
+  const wantsMessages = WANTS_MESSAGES_PATTERN.test(words) || WANTS_MESSAGES_ELSEWHERE.test(words);
+  if (agrees && !wantsMessages) return false;
+  return containsPhrase(words, SIGN_UP_BOX_PHRASES) || SIGN_UP_BOX_ELSEWHERE.test(words);
+}
+
+/** Words that say a field may be left empty, and words that say it may not. */
+const OPTIONAL_WORDS = new RegExp(`\\b(?:optional|${inEveryLanguage("optional")})(?!\\w)`);
+const REQUIRED_WORDS = new RegExp(`\\b(?:required|${inEveryLanguage("required")})(?!\\w)`);
+const ALL_REQUIRED_WORDS = new RegExp(
+  `\\b(?:all (?:the )?fields (?:are )?(?:required|mandatory)|${inEveryLanguage("allFieldsRequired")})`,
+);
+
+/** Whether text beside a field says it is optional. */
+export function saysOptional(text: string): boolean {
+  return OPTIONAL_WORDS.test(normalizeWords(text));
+}
+
+/** Whether text beside a field says it is required. */
+export function saysRequired(text: string): boolean {
+  return REQUIRED_WORDS.test(normalizeWords(text));
+}
+
+/** Whether a form's text says every field is required. */
+export function saysAllRequired(text: string): boolean {
+  return ALL_REQUIRED_WORDS.test(normalizeWords(text));
+}
+
+/** "Save", "Update", in any language: a button that keeps choices you already made. */
+const SAVE_CHOICES_WORDS = new RegExp(
+  `^(?:(?:save|update|apply)\\b(?!.*\\b(?:continue|pay|order|next)\\b)|${inEveryLanguage("saveChoices")})`,
+);
+
+/** Whether a button's normalized words keep choices you made, rather than sign you up or buy. */
+export function isSaveChoicesWords(words: string): boolean {
+  return SAVE_CHOICES_WORDS.test(words);
+}
+
+/** Words that make a phone-like field something else: how you sign in, or a country. */
+const NOT_PERSONAL_WORDS = new RegExp(
+  `e-?mail|user ?name|country|dial|\\b(?:${inEveryLanguage("notPersonal")})(?!\\w)`,
+);
+
+/** Whether a label's normalized words are for signing in or a dialling code, not a personal field. */
+export function isNotPersonalWords(words: string): boolean {
+  return NOT_PERSONAL_WORDS.test(words);
+}
 
 /** The personal fields Guest Pass tags when a store doesn't require them. */
 export type PersonalFieldKind = "phone" | "birthday" | "gender" | "title" | "heard";
 
 /**
  * How each personal field is recognised: by its `autocomplete` token, by its name or id, or by
- * its label's words.
+ * its label's normalized words.
  */
 export const PERSONAL_FIELD_SIGNS: Readonly<
   Record<
@@ -163,37 +279,56 @@ export const PERSONAL_FIELD_SIGNS: Readonly<
   phone: {
     autocomplete: ["tel", "tel-national", "tel-local", "tel-country-code"],
     nameOrId: /(phone|mobile|telephone|(^|[_\-[\].])tel($|[_\-[\].]))/i,
-    label: /\b(phone|mobile|telephone|cell)\b/i,
+    label: new RegExp(`\\b(?:phone|mobile|telephone|cell|${inEveryLanguage("phone")})(?!\\w)`),
   },
   birthday: {
     autocomplete: ["bday", "bday-day", "bday-month", "bday-year"],
     nameOrId: /(birth|bday|dob)/i,
-    label: /\b(birthday|birth ?date|date of birth|dob)\b/i,
+    label: new RegExp(
+      `\\b(?:birthday|birth ?date|date of birth|dob|${inEveryLanguage("birthday")})(?!\\w)`,
+    ),
   },
   gender: {
     autocomplete: ["sex"],
     nameOrId: /(gender|(^|[_\-[\].])sex($|[_\-[\].]))/i,
-    label: /^\s*(gender|sex)\b/i,
+    label: new RegExp(`^(?:gender|sex|${inEveryLanguage("gender")})(?!\\w)`),
   },
   title: {
     autocomplete: ["honorific-prefix"],
     nameOrId: /(salutation|honorific|(^|[_\-[\].])prefix($|[_\-[\].]))/i,
-    label: /^\s*(title|salutation)\s*[*:]?\s*(\(optional\))?\s*$/i,
+    label: new RegExp(`^(?:title|salutation|${inEveryLanguage("title")}) ?[*:]? ?(?:\\(\\w+\\))?$`),
   },
   heard: {
     autocomplete: [],
     nameOrId: /(hear_?about|heard_?about|referral_?source|how_?did_?you)/i,
-    label: /how did you (hear|find)/i,
+    label: new RegExp(`how did you (?:hear|find)|${inEveryLanguage("heard")}`),
   },
 };
 
+/** Letters that aren't a plain letter with an accent, and what they are written as without them. */
+const PLAIN_LETTERS: Readonly<Record<string, string>> = {
+  "\u0142": "l",
+  "\u00f8": "o",
+  "\u00e6": "ae",
+  "\u0153": "oe",
+  "\u00df": "ss",
+};
+
+/** Take the accents off lower-case text; text without any is returned as it is. */
+function withoutAccents(text: string): string {
+  if (!/[^ -~\s]/.test(text)) return text;
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u0142\u00f8\u00e6\u0153\u00df]/g, (letter) => PLAIN_LETTERS[letter] ?? letter);
+}
+
 /**
- * Lower-case a piece of text and collapse its spaces, quotes and arrows so phrase lists match
- * however a store styles its words ("Continue as Guest →", "CHECKOUT  AS GUEST").
+ * Lower-case a piece of text, take off its accents and collapse its spaces, quotes and arrows so
+ * phrase lists match however a store styles its words ("Continue as Guest →", "CHECKOUT  AS GUEST").
  */
 export function normalizeWords(text: string): string {
-  return text
-    .toLowerCase()
+  return withoutAccents(text.toLowerCase())
     .replace(/[\u2018\u2019\u02bc]/g, "'")
     .replace(/[\u2192\u203a\u00bb>]+/g, " ")
     .replace(/\s+/g, " ")

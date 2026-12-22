@@ -20,7 +20,21 @@ chrome.runtime.onInstalled.addListener((details) => {
 
 chrome.runtime.onMessage.addListener((message: GuestPassMessage, sender) => {
   const tabId = sender.tab?.id;
+  if (message.type === "guest-pass/ask-frames" && tabId !== undefined) {
+    chrome.tabs.sendMessage(tabId, message).catch(() => undefined);
+    return false;
+  }
   if (message.type !== "guest-pass/report" || tabId === undefined) return false;
+  if (sender.frameId) {
+    // A frame's report goes to the page it is in, which answers for the whole tab.
+    const passedOn: GuestPassMessage = {
+      type: "guest-pass/frame-report",
+      frameId: sender.frameId,
+      report: message.report,
+    };
+    chrome.tabs.sendMessage(tabId, passedOn, { frameId: 0 }).catch(() => undefined);
+    return false;
+  }
   void chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_COLOUR });
   void chrome.action.setBadgeText({ tabId, text: badgeText(message.report) });
   void chrome.action.setIcon({ tabId, path: message.report.isOff ? ICONS_OFF : ICONS_ON });

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Zur Kasse: Larkspur (made up)</title>
+  </head>
+  <body>
+    <main><h1>Zur Kasse</h1><shop-login></shop-login></main>
+    <script>
+      // The component starts well after the page has loaded, and closes its shadow root.
+      setTimeout(() => {
+        customElements.define(
+          "shop-login",
+          class extends HTMLElement {
+            constructor() {
+              super();
+              const shadow = this.attachShadow({ mode: "closed" });
+              shadow.innerHTML = `<div><form><label for="mail">E-Mail</label><input id="mail" type="email">
+                <label for="pw">Passwort</label><input id="pw" type="password"><button>Anmelden</button>
+                <button type="button">Mit Google anmelden</button>
+                <label><input id="news" type="checkbox" checked> Newsletter mit Angeboten erhalten</label></form>
+                <button type="button" id="guest">Als Gast bestellen</button></div>`;
+              shadow.getElementById("guest").onclick = () => {
+                document.title = "guest";
+              };
+            }
+          },
+        );
+      }, 700);
+    </script>
+  </body>
+</html>

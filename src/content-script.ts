@@ -1,5 +1,5 @@
 /**
- * The content script, on every https page (and on any other page the person asks it to check from
+ * The content script, on every https page and in the frames of one big enough to hold a form (and on any other page the person asks it to check from
  * the popup). It reads the page (`checkout-page.ts`, `sign-in-buttons.ts`), then:
  *
  * - above a sign-in wall whose guest option is hidden lower down, draws the guest card, whose
@@ -19,8 +19,12 @@ import {
   readSignUpBoxes,
   readSkippableFields,
   type SkippableField,
+  type WallReading,
 } from "./checkout-page.ts";
+import { BUYING_WORDS, CHECKOUT_ADDRESS_WORDS } from "./languages.ts";
+import { bearingOnReading } from "./page-changes.ts";
 import { OWN_ELEMENT_ATTRIBUTE } from "./page-layout.ts";
+import { type PageRoot, readPageRoots } from "./page-roots.ts";
 import {
   makeGuestCard,
   makeOptionalTag,
@@ -28,10 +32,16 @@ import {
   makeSignInPanel,
   makeUntickNote,
 } from "./page-view.ts";
-import { EMPTY_REPORT, type GuestPassMessage, type PageReport } from "./report.ts";
+import {
+  EMPTY_REPORT,
+  type GuestPassMessage,
+  type PageReport,
+  withFrameReports,
+} from "./report.ts";
 import { isOnForSite, SETTINGS_KEY, type Settings, settingsFrom } from "./settings.ts";
-import { readSignInButtons } from "./sign-in-buttons.ts";
+import { readSignInButtons, type SignInButtons } from "./sign-in-buttons.ts";
 import { mostPrivate, PROVIDER_NAMES, readConsentAddress, sharingFor } from "./sign-in-scope.ts";
+import { normalizeWords } from "./words.ts";
 
 /** How long the page must be still before it is read again. */
 const SETTLE_MILLISECONDS = 250;
@@ -39,11 +49,23 @@ const SETTLE_MILLISECONDS = 250;
 /** A page that never stays still is read again after this long anyway. */
 const LONGEST_WAIT_MILLISECONDS = 1500;
 
+/** The same, when nothing that changed is likely to matter. */
+const LONGEST_UNSURE_WAIT_MILLISECONDS = 5000;
+
 /** After a read, wait at least this many times as long as it took, so a heavy page stays quick. */
 const REST_FACTOR = 40;
 
 /** The flag that keeps a second copy of the script (from "Check this page") from running. */
 const LOADED_FLAG = "__guestPassLoaded";
+
+/** A frame smaller than this, in pixels, holds an ad, a button or nothing, not a sign-in form. */
+const SMALLEST_FRAME = { width: 240, height: 160 } as const;
+
+/** Whether this copy of the script is in a frame, not the page itself. */
+const isInFrame = window !== window.top;
+
+/** When to look again for web components that weren't running yet, in milliseconds. */
+const LATE_COMPONENT_LOOKS = [1500, 5000] as const;
 
 /** One box Guest Pass unticked, and its note. */
 interface UntickedBox {
@@ -66,13 +88,18 @@ const drawn = {
 };
 
 /** Words in an address that mean a checkout, so the guest option is called guest checkout. */
-const CHECKOUT_ADDRESS = /check-?out|chkout|\b(?:cart|basket|bag|orders?)\b/i;
+const CHECKOUT_ADDRESS = new RegExp(
+  `check-?out|chkout|\\b(?:cart|basket|bag|orders?|${CHECKOUT_ADDRESS_WORDS})\\b`,
+  "i",
+);
+
+/** Words on a guest control that mean buying something. */
+const BUYING_CONTROL = new RegExp(`check ?out|order|buy|pay|shop|\\b(?:${BUYING_WORDS})`);
 
 /** Whether this page is a checkout: by its address, or by its guest control's words. */
 function isCheckoutPage(guestControl: HTMLElement | null): boolean {
   if (CHECKOUT_ADDRESS.test(`${location.pathname}${location.search}`)) return true;
-  const words = (guestControl?.textContent ?? "").toLowerCase();
-  return /check ?out|order|buy|pay|shop/.test(words);
+  return BUYING_CONTROL.test(normalizeWords(guestControl?.textContent ?? ""));
 }
 
 /**
@@ -91,8 +118,8 @@ let settings: Settings | null = null;
 let report: PageReport = EMPTY_REPORT;
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** When the oldest change not yet read happened, and the soonest the page may be read again. */
-let changedAt: number | null = null;
+/** The latest the changes not yet read are left waiting, and the soonest the page may be read again. */
+let readBy = Number.POSITIVE_INFINITY;
 let restUntil = 0;
 
 /** The page's path at the last read, to notice an app moving to another page without loading. */
@@ -123,9 +150,23 @@ function nextPageSibling(element: Element): Element | null {
   return next;
 }
 
+/** Read the sign-in wall in whichever part of the page has one, a guest option above all. */
+function readWallIn(roots: readonly PageRoot[]): WallReading {
+  let found: WallReading = { kind: "none" };
+  for (const root of roots) {
+    const reading = readSignInWall(root);
+    if (reading.kind === "wall") return reading;
+    if (reading.kind === "wall-without-guest") found = reading;
+  }
+  return found;
+}
+
 /** Draw, move or remove the guest card. */
-function updateGuestCard(): { wall: PageReport["wall"]; onCheckout: boolean } {
-  const wall = readSignInWall(document);
+function updateGuestCard(roots: readonly PageRoot[]): {
+  wall: PageReport["wall"];
+  onCheckout: boolean;
+} {
+  const wall = readWallIn(roots);
   const onCheckout = isCheckoutPage(wall.kind === "wall" ? wall.guestControl : null);
   if (wall.kind !== "wall" || wall.guestAlreadyFirst || drawn.cardHidden) {
     removeGuestCard();
@@ -145,6 +186,7 @@ function updateGuestCard(): { wall: PageReport["wall"]; onCheckout: boolean } {
     {
       onContinue: () => {
         if (drawn.cardFor) pressGuestControl(drawn.cardFor);
+        scheduleRead();
       },
       onHide: () => {
         drawn.cardHidden = true;
@@ -161,8 +203,14 @@ function updateGuestCard(): { wall: PageReport["wall"]; onCheckout: boolean } {
 }
 
 /** Draw, move or remove the panel above "Sign in with…" buttons; return what it explained. */
-function updateSignInPanel(isWanted: boolean): { count: number; least: string | null } {
-  const found = isWanted && !drawn.panelHidden ? readSignInButtons(document) : null;
+function updateSignInPanel(
+  isWanted: boolean,
+  roots: readonly PageRoot[],
+): { count: number; least: string | null } {
+  let found: SignInButtons | null = null;
+  if (isWanted && !drawn.panelHidden) {
+    for (const root of roots) found ??= readSignInButtons(root);
+  }
   if (!found) {
     removeSignInPanel();
     return { count: 0, least: null };
@@ -205,6 +253,7 @@ function removeSignInPanel(): void {
  */
 function updateSecondLook(isWanted: boolean): string | null {
   const request = readConsentAddress(location.href);
+  if (isInFrame) return null;
   if (!request || !isWanted || drawn.barHidden || !document.body) {
     removeSecondLook();
     return request && isWanted && !drawn.barHidden ? (request.site ?? "") : null;
@@ -281,8 +330,8 @@ function noteAnchorOf(box: HTMLInputElement): Element {
 }
 
 /** Untick the sign-up boxes Guest Pass sees for the first time, ticked by the store. */
-function untickNewSignUpBoxes(): void {
-  for (const box of readSignUpBoxes(document)) {
+function untickNewSignUpBoxes(roots: readonly PageRoot[]): void {
+  for (const box of roots.flatMap(readSignUpBoxes)) {
     const key = boxKey(box);
     if (seenBoxes.has(key)) continue;
     seenBoxes.add(key);
@@ -340,7 +389,7 @@ function undoEverything(): void {
 function readPage(): void {
   if (!settings) return;
   clearTimeout(settleTimer);
-  changedAt = null;
+  readBy = Number.POSITIVE_INFINITY;
   if (!isStillInstalled()) {
     leavePage();
     return;
@@ -375,17 +424,20 @@ function drawAll(settings: Settings): void {
     drawn.panelHidden = false;
     drawn.barHidden = false;
   }
-  if (!isOnForSite(settings, location.hostname)) {
+  if (!isOnForSite(settings, siteHostName())) {
     undoEverything();
     publish({ ...EMPTY_REPORT, isOff: true });
     return;
   }
+  const roots = readPageRoots(document);
+  watchRoots(roots);
+  if (!roots.some((root) => root.querySelector("iframe"))) frameReports.clear();
   const secondLookFor = updateSecondLook(settings.showSignInScope);
-  const { wall, onCheckout } = updateGuestCard();
-  const signIn = updateSignInPanel(settings.showSignInScope && secondLookFor === null);
-  const fields = settings.tagFields ? readSkippableFields(document) : [];
+  const { wall, onCheckout } = updateGuestCard(roots);
+  const signIn = updateSignInPanel(settings.showSignInScope && secondLookFor === null, roots);
+  const fields = settings.tagFields ? roots.flatMap(readSkippableFields) : [];
   updateOptionalTags(fields);
-  if (settings.untickBoxes) untickNewSignUpBoxes();
+  if (settings.untickBoxes) untickNewSignUpBoxes(roots);
   dropNotesOfGoneBoxes();
   publish({
     isOff: false,
@@ -399,62 +451,123 @@ function drawAll(settings: Settings): void {
   });
 }
 
+/** The host name the person's choice for a site is kept under: the page's, in a frame too. */
+function siteHostName(): string {
+  const { ancestorOrigins } = location;
+  const topOrigin = ancestorOrigins[ancestorOrigins.length - 1];
+  return isInFrame && topOrigin?.includes("://") ? new URL(topOrigin).hostname : location.hostname;
+}
+
+/** What each frame of this page last said, by its number, and what the page itself found. */
+const frameReports = new Map<number, PageReport>();
+let ownReport: PageReport = EMPTY_REPORT;
+
 /** Tell the service worker what changed, when something did. */
-function publish(next: PageReport): void {
+function publish(own: PageReport): void {
+  ownReport = own;
+  const next = withFrameReports(own, frameReports.values());
   const changed = JSON.stringify(next) !== JSON.stringify(report);
   report = next;
-  if (changed) {
-    const message: GuestPassMessage = { type: "guest-pass/report", report };
-    chrome.runtime.sendMessage(message).catch(() => undefined);
-  }
+  if (changed) tellWorker({ type: "guest-pass/report", report });
+}
+
+/** Send the service worker a message; a worker that has gone away is no loss. */
+function tellWorker(message: GuestPassMessage): void {
+  chrome.runtime.sendMessage(message).catch(() => undefined);
 }
 
 /**
  * Read the page again once it has been still for a moment, or, on a page that never is, after the
  * longest wait; never sooner than the rest a heavy read earns.
  */
-function scheduleRead(): void {
+function scheduleRead(longestWait = LONGEST_WAIT_MILLISECONDS): void {
   const now = performance.now();
-  changedAt ??= now;
-  const settledAt = Math.min(now + SETTLE_MILLISECONDS, changedAt + LONGEST_WAIT_MILLISECONDS);
+  readBy = Math.min(readBy, now + longestWait);
+  const settledAt = Math.min(now + SETTLE_MILLISECONDS, readBy);
   clearTimeout(settleTimer);
   settleTimer = setTimeout(readPage, Math.max(settledAt, restUntil) - now);
 }
 
-/** Whether a change to the page is only Guest Pass's own drawing. */
-function isOwnChange(record: MutationRecord): boolean {
-  const nodes = [...record.addedNodes, ...record.removedNodes];
-  return (
-    nodes.length > 0 &&
-    nodes.every((node) => node instanceof Element && node.hasAttribute(OWN_ELEMENT_ATTRIBUTE))
-  );
+/** Watches the page for changes that can matter to what is read, and aren't Guest Pass's own. */
+const pageWatcher = new MutationObserver((records) => {
+  const bearing = location.pathname === lastPath ? bearingOnReading(records) : "sure";
+  if (bearing !== "none") {
+    scheduleRead(bearing === "sure" ? LONGEST_WAIT_MILLISECONDS : LONGEST_UNSURE_WAIT_MILLISECONDS);
+  }
+});
+
+/** The parts of the page already watched. */
+const watchedRoots = new WeakSet<PageRoot>();
+
+/** Watch each part of the page not watched yet; return whether there was one. */
+function watchRoots(roots: readonly PageRoot[]): boolean {
+  const unwatched = roots.filter((root) => !watchedRoots.has(root));
+  for (const root of unwatched) {
+    watchedRoots.add(root);
+    pageWatcher.observe(root, WATCHED_CHANGES);
+  }
+  return unwatched.length > 0;
 }
 
-/** Watches the page for changes that aren't Guest Pass's own. */
-const pageWatcher = new MutationObserver((records) => {
-  if (!records.every(isOwnChange)) scheduleRead();
-});
+/** Read again if a web component has started since: starting one changes nothing on the page. */
+function lookForLateComponents(): void {
+  if (!isStillInstalled()) return;
+  if (settings && isOnForSite(settings, siteHostName()) && watchRoots(readPageRoots(document))) {
+    scheduleRead();
+  }
+}
+
+/** The changes watched for: elements, and the attributes that show, hide or mark them. */
+const WATCHED_CHANGES: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeOldValue: true,
+  attributeFilter: [
+    "hidden",
+    "style",
+    "class",
+    "aria-hidden",
+    "disabled",
+    "open",
+    "required",
+    "aria-required",
+    "aria-invalid",
+  ],
+};
+
+/** Resolves once the frame is big enough to hold a form; at once for a page. */
+function bigEnough(): Promise<void> {
+  const isBig = () =>
+    !isInFrame ||
+    (window.innerWidth >= SMALLEST_FRAME.width && window.innerHeight >= SMALLEST_FRAME.height);
+  if (isBig()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const check = () => {
+      if (!isBig()) return;
+      window.removeEventListener("resize", check);
+      resolve();
+    };
+    window.addEventListener("resize", check);
+  });
+}
 
 /** Load the settings and start. */
 async function start(): Promise<void> {
+  await bigEnough();
   settings = settingsFrom((await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]);
   readPage();
-  pageWatcher.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: [
-      "hidden",
-      "style",
-      "class",
-      "aria-hidden",
-      "disabled",
-      "open",
-      "required",
-      "aria-required",
-      "aria-invalid",
-    ],
-  });
+  watchRoots([document]);
+  for (const wait of LATE_COMPONENT_LOOKS) setTimeout(lookForLateComponents, wait);
+
+  // A frame can finish before its page starts listening, so the page asks for what it missed.
+  if (!isInFrame) tellWorker({ type: "guest-pass/ask-frames" });
+  if (isInFrame) {
+    window.addEventListener("pagehide", () => publish(EMPTY_REPORT));
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) readPage();
+    });
+  }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !(SETTINGS_KEY in changes)) return;
     settings = settingsFrom(changes[SETTINGS_KEY]?.newValue);
@@ -471,7 +584,7 @@ if (!flaggedWindow[LOADED_FLAG]?.()) {
     "click",
     (event) => {
       if (!event.isTrusted) return;
-      const target = event.target;
+      const target = event.composedPath()[0];
       const box =
         target instanceof HTMLInputElement
           ? target
@@ -487,6 +600,13 @@ if (!flaggedWindow[LOADED_FLAG]?.()) {
   chrome.runtime.onMessage.addListener((message: GuestPassMessage, _sender, sendResponse) => {
     if (message.type === "guest-pass/get-report") {
       sendResponse(report);
+    }
+    if (message.type === "guest-pass/ask-frames" && isInFrame && report !== EMPTY_REPORT) {
+      tellWorker({ type: "guest-pass/report", report });
+    }
+    if (message.type === "guest-pass/frame-report") {
+      frameReports.set(message.frameId, message.report);
+      publish(ownReport);
     }
     return false;
   });
