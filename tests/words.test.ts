@@ -1,7 +1,7 @@
 /** Matching a store's words, however it styles them. */
 import { describe, expect, it } from "vitest";
 
-import { containsPhrase, GUEST_PHRASES, normalizeWords } from "../src/words.ts";
+import { containsPhrase, isGuestWords, normalizeWords } from "../src/words.ts";
 
 describe("words", () => {
   it("matches guest options in capitals, with arrows and curly apostrophes", () => {
@@ -11,7 +11,7 @@ describe("words", () => {
       "I\u2019m a guest",
       "Guest Checkout ›",
     ]) {
-      expect(containsPhrase(normalizeWords(words), GUEST_PHRASES)).toBe(true);
+      expect(isGuestWords(normalizeWords(words))).toBe(true);
     }
   });
 

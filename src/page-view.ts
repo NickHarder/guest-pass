@@ -7,7 +7,7 @@
  *
  * Light only: each piece carries its own cream or white ground, so it reads on any page.
  */
-import { OWN_ELEMENT_ATTRIBUTE } from "./checkout-page.ts";
+import { OWN_ELEMENT_ATTRIBUTE } from "./page-layout.ts";
 import { PROVIDER_NAMES, type Provider, type Sharing } from "./sign-in-scope.ts";
 
 /** The custom element names of Guest Pass's pieces. */
@@ -18,7 +18,7 @@ export const PANEL_TAG = "guest-pass-sign-in";
 export const BAR_TAG = "guest-pass-second-look";
 
 /** Guest Pass's colours: the family's cream and ink, olive for its accent. */
-const TOKENS = `--ground:#f5f1e8;--ink:#1f2430;--muted:#5f6370;--hairline:#e4ded1;--accent:#4e5d12;--on-accent:#ffffff;--bright:#c9dc6a;`;
+const TOKENS = `--ground:#f5f1e8;--ink:#1f2430;--muted:#666a76;--hairline:#e4ded1;--accent:#4e5d12;--on-accent:#ffffff;--bright:#c9dc6a;`;
 
 /** The card's look. */
 const CARD_STYLE = `
@@ -119,14 +119,16 @@ const NOTE_STYLE = `
 :host { all: initial; display: block; margin: 4px 0 8px; }
 .note {
   ${TOKENS}
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  box-sizing: border-box; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 8px;
+  max-width: 100%; padding: 2px 6px 2px 10px; background: var(--ground);
+  border: 1px solid var(--hairline); border-radius: 6px;
   font: 12px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
 }
 .note::before {
   content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); flex: none;
 }
 button {
-  font: inherit; cursor: pointer; padding: 2px 4px; border: 0; background: transparent;
+  font: inherit; cursor: pointer; min-height: 24px; padding: 2px 4px; border: 0; background: transparent;
   color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px;
 }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; border-radius: 3px; }
@@ -243,7 +245,9 @@ function makeHideButton(document: Document, label: string, onHide: () => void): 
 
 /** Append a sign-in's shared items to an element, extras in bold, "and" before the last. */
 function appendItems(document: Document, parent: HTMLElement, sharing: Sharing): void {
-  if (sharing.isAtLeast) parent.append(document.createTextNode("at least "));
+  if (sharing.certainty !== "exact") {
+    parent.append(document.createTextNode(`${sharing.certainty.replace("-", " ")} `));
+  }
   sharing.items.forEach((item, index) => {
     if (index > 0) {
       const joiner = index === sharing.items.length - 1 ? " and " : ", ";

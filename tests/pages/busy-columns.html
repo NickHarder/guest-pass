@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Sign in · Made-up Outfitters</title>
+    <style>
+      .columns { display: flex; gap: 24px; }
+      #ticker { position: absolute; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="ticker">Free returns</div>
+      <div class="columns" id="columns"></div>
+    </main>
+    <script>
+      // A banner that never stops moving, and a sign-in the shop's script draws a moment later.
+      setInterval(() => {
+        document.getElementById("ticker").style.left = `${Math.random() * 100}px`;
+      }, 60);
+      setTimeout(() => {
+        document.getElementById("columns").innerHTML = `
+          <div><button type="button" id="google"><svg width="16" height="16"><title>Google</title><style>.a{fill:#fff}</style></svg><span>Continue with Google</span></button>
+            <form><label for="pw">Password</label><input id="pw" type="password" /><button type="submit">Sign in</button></form></div>
+          <div><button type="button" id="guest">Check out as a guest</button></div>`;
+      }, 500);
+    </script>
+  </body>
+</html>

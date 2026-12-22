@@ -3,7 +3,15 @@
  * panel is `page-view.ts`'s job. A button is known by its words ("Continue with Google"), by a
  * link to a provider's sign-in address, or by Google's own button frame.
  */
-import { isHidden, isInPageChrome, isOwnElement } from "./checkout-page.ts";
+import {
+  anchorWithRoom,
+  childHolding,
+  comesBefore,
+  commonAncestor,
+  isHidden,
+  isInPageChrome,
+  isOwnElement,
+} from "./page-layout.ts";
 import { type Provider, readConsentAddress, type Sharing, sharingFor } from "./sign-in-scope.ts";
 import { normalizeWords } from "./words.ts";
 
@@ -33,51 +41,99 @@ const PROVIDER_WORDS: ReadonlyArray<readonly [Provider, string]> = [
   ["x", "twitter"],
 ];
 
-/** "Continue with Google", "Sign up using GitHub", "Log in via Facebook". */
-const BUTTON_PATTERN =
-  /^(?:sign in|sign-in|signin|sign up|sign-up|log in|log-in|login|continue|connect|register|join)\s+(?:with|using|via|through)\s+(.+?)(?:\s+account)?$/;
+/** The providers' names as one pattern, the longest first. */
+const PROVIDER_NAME = PROVIDER_WORDS.map(([, name]) => name)
+  .sort((a, b) => b.length - a.length)
+  .join("|");
+
+/** "Continue with Google", "Sign up using GitHub", "Log in via your Facebook account". */
+const BUTTON_PHRASE = `(?:sign[ -]?(?:in|up)|log[ -]?(?:in|on)|continue|connect|register|join)\\s+(?:with|using|via|through)\\s+(?:your |my |an? )?(${PROVIDER_NAME})`;
+
+/**
+ * A sign-in button's words: the phrase, maybe after the logo's name, and then nothing but the
+ * phrase again (a second copy for screen readers), "account", or a note about a new window.
+ * "Continue with Google Pay" and "Continue with Apple Music" are something else.
+ */
+const BUTTON_PATTERN = new RegExp(
+  `^(?:(?:${PROVIDER_NAME})(?: logo| icon)? )*${BUTTON_PHRASE}(?: (?:account|button|logo|icon))?(?: ${BUTTON_PHRASE})*(?:[ .,(-]+(?:opens?|formerly|new (?:tab|window))\\b.*)?\\.?$`,
+);
+
+/** "Google login", "Facebook sign-in". */
+const NAME_FIRST_PATTERN = new RegExp(`^(${PROVIDER_NAME}) (?:log[ -]?in|sign[ -]?in)$`);
 
 /** Longer than this, a control's words are not a sign-in button's. */
-const BUTTON_TEXT_MAX_CHARACTERS = 40;
+const BUTTON_TEXT_MAX_CHARACTERS = 90;
+
+/** A quick look for a provider's name, before a control's words are read piece by piece. */
+const PROVIDER_HINT = /google|apple|facebook|microsoft|outlook|github|linkedin|twitter|\bx\b/i;
 
 /** A site's own link to its sign-in with a provider: `/auth/google`, `/login/github`. */
 const SITE_AUTH_LINK =
-  /\/(?:auth|oauth2?|login|signin|sign-in|connect|social|users\/auth)\/(google(?:-oauth2|_oauth2)?|apple|facebook|microsoft|azure(?:ad)?|github|linkedin(?:-openid)?|twitter|x)(?:[/?#]|$)/i;
+  /\/(?:auth|oauth2?|login|signin|sign-in|connect|users\/auth)\/(google(?:-oauth2|_oauth2)?|apple|facebook|microsoft|azure(?:ad)?|github|linkedin(?:-openid)?|twitter|x)(?:[/?#]|$)/i;
 
 /** Which provider a set of words names, if any. */
 function providerNamed(words: string): Provider | null {
   return PROVIDER_WORDS.find(([, name]) => name === words)?.[0] ?? null;
 }
 
-/** The words a button shows or is named by, including a logo's alt text. */
-function buttonWords(control: HTMLElement): string {
-  const named = control.getAttribute("aria-label") || control.getAttribute("title") || "";
-  if (named) return normalizeWords(named);
-  const text = normalizeWords(control.textContent ?? "");
-  if (text) return text;
+/** The text under a node, each piece apart: a button's logo title and its words don't run together. */
+function spacedText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  if (/^(?:style|script|noscript)$/i.test(node.nodeName)) return "";
+  return [...node.childNodes].map(spacedText).join(" ");
+}
+
+/** Every way a button names itself, normalized: its label, the words it shows, its logo. */
+function buttonNames(control: HTMLElement): string[] {
   const logo = control.querySelector("img[alt], svg[aria-label]");
-  return normalizeWords(logo?.getAttribute("alt") ?? logo?.getAttribute("aria-label") ?? "");
+  const text = control.textContent ?? "";
+  return [
+    control.getAttribute("aria-label"),
+    control instanceof HTMLInputElement ? control.value : null,
+    PROVIDER_HINT.test(text) ? spacedText(control) : null,
+    control.getAttribute("title"),
+    logo?.getAttribute("alt") ?? logo?.getAttribute("aria-label"),
+  ]
+    .filter((name): name is string => Boolean(name) && PROVIDER_HINT.test(name ?? ""))
+    .map(normalizeWords)
+    .filter((name) => name.length <= BUTTON_TEXT_MAX_CHARACTERS);
 }
 
 /** The provider and scopes a control points to, if it is a sign-in button. */
 function readControl(control: HTMLElement): Reading | null {
   const href = control instanceof HTMLAnchorElement ? control.href : "";
-  if (href) {
+  const pathNamed = href ? SITE_AUTH_LINK.exec(href.split(/[?#]/)[0] ?? "")?.[1] : undefined;
+  if (href && PROVIDER_HINT.test(href)) {
     const consent = readConsentAddress(href);
     if (consent) return { provider: consent.provider, scopes: consent.scopes };
-    const siteLink = SITE_AUTH_LINK.exec(new URL(href, "https://example.invalid").pathname);
-    const named = siteLink?.[1] ? providerOfLinkName(siteLink[1]) : null;
+    const named = pathNamed ? providerOfLinkName(pathNamed) : null;
     if (named) return { provider: named, scopes: null };
   }
-  const words = buttonWords(control);
-  if (!words || words.length > BUTTON_TEXT_MAX_CHARACTERS) return null;
-  const sentence = BUTTON_PATTERN.exec(words);
-  const provider = sentence?.[1] ? providerNamed(sentence[1]) : null;
-  if (provider) return { provider, scopes: null };
-  const nameOnly = providerNamed(words.replace(/\s+logo$/, ""));
-  const linksAway = href !== "" && !SITE_AUTH_LINK.test(href);
-  if (nameOnly && !linksAway) return { provider: nameOnly, scopes: null, isNameOnly: true };
-  return null;
+  const names = buttonNames(control);
+  for (const name of names) {
+    const sentence = BUTTON_PATTERN.exec(name) ?? NAME_FIRST_PATTERN.exec(name);
+    const provider = sentence?.[1] ? providerNamed(sentence[1]) : null;
+    // "Connect with X" that opens the site's own page there is a follow link.
+    if (provider) {
+      return /^(?:connect|join) /.test(name) && leadsToProviderPage(control)
+        ? null
+        : { provider, scopes: null };
+    }
+  }
+  if (href) return null;
+  const nameOnly = names.map((name) => providerNamed(name.replace(/ (?:logo|icon)$/, "")));
+  const provider = nameOnly.find((named) => named !== null);
+  return provider ? { provider, scopes: null, isNameOnly: true } : null;
+}
+
+/** Whether a control is a link to a provider's site, such as a page to follow. */
+function leadsToProviderPage(control: HTMLElement): boolean {
+  return (
+    control instanceof HTMLAnchorElement &&
+    /(?:^|\.)(?:facebook|twitter|x|linkedin|github|google|apple|microsoft)\.com$/.test(
+      control.hostname,
+    )
+  );
 }
 
 /** What a control says about signing in with a provider. */
@@ -108,20 +164,6 @@ function isGoogleButtonFrame(frame: HTMLIFrameElement): boolean {
   }
 }
 
-/** The nearest element that holds both. */
-function commonAncestor(first: Element, second: Element): Element {
-  let ancestor: Element | null = first;
-  while (ancestor && !ancestor.contains(second)) ancestor = ancestor.parentElement;
-  return ancestor ?? first.ownerDocument.body;
-}
-
-/** The child of `ancestor` that holds `descendant` (or is it). */
-function childHolding(ancestor: Element, descendant: Element): HTMLElement {
-  let node: Element = descendant;
-  while (node.parentElement && node.parentElement !== ancestor) node = node.parentElement;
-  return node as HTMLElement;
-}
-
 /** Elements the panel never goes inside a row in place of. */
 const NOT_A_ROW = new Set(["BODY", "MAIN", "FORM", "ARTICLE", "SECTION", "DIALOG"]);
 
@@ -146,10 +188,6 @@ export function readSignInButtons(root: Document): SignInButtons | null {
     let reading: Reading | null;
     if (control instanceof HTMLIFrameElement) {
       reading = isGoogleButtonFrame(control) ? { provider: "google", scopes: null } : null;
-    } else if (control instanceof HTMLInputElement) {
-      const sentence = BUTTON_PATTERN.exec(normalizeWords(control.value));
-      const provider = sentence?.[1] ? providerNamed(sentence[1]) : null;
-      reading = provider ? { provider, scopes: null } : null;
     } else {
       reading = readControl(control);
     }
@@ -160,7 +198,7 @@ export function readSignInButtons(root: Document): SignInButtons | null {
     }
     if (isOwnElement(control) || isInPageChrome(control) || isHidden(control)) continue;
     const existing = found.get(reading.provider);
-    if (existing && (existing.sharing.isAtLeast === false || reading.scopes === null)) continue;
+    if (existing && (existing.sharing.certainty === "exact" || reading.scopes === null)) continue;
     const isNested = [...found.values()].some(
       (button) => button.control.contains(control) || control.contains(button.control),
     );
@@ -171,9 +209,7 @@ export function readSignInButtons(root: Document): SignInButtons | null {
     });
   }
   addNameOnlyRow(nameOnly, found);
-  const buttons = [...found.values()].sort((a, b) =>
-    a.control.compareDocumentPosition(b.control) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-  );
+  const buttons = [...found.values()].sort((a, b) => (comesBefore(a.control, b.control) ? -1 : 1));
   const first = buttons[0];
   if (!first) return null;
   const last = buttons[buttons.length - 1] ?? first;
@@ -181,12 +217,13 @@ export function readSignInButtons(root: Document): SignInButtons | null {
   const panelAnchor = isButtonRow(shared, buttons.length, root)
     ? (shared as HTMLElement)
     : childHolding(shared, first.control);
-  return { buttons, panelAnchor };
+  return { buttons, panelAnchor: anchorWithRoom(panelAnchor) };
 }
 
 /**
  * Buttons that only name a provider ("Google", a logo's alt text) count when two or more sit in
  * the same row, as on an icon-only sign-in row; one alone is too likely a share or follow link.
+ * Nobody shares to Google or Apple, so a row without either also needs a sign-in form around it.
  */
 function addNameOnlyRow(
   nameOnly: readonly { control: HTMLElement; provider: Provider }[],
@@ -201,7 +238,24 @@ function addNameOnlyRow(
     const neighbours = visible.filter(
       (other) => other.provider !== provider && row?.contains(other.control),
     );
-    if (neighbours.length === 0) continue;
+    if (neighbours.length === 0 || !row) continue;
+    const isSurelySignIn = [provider, ...neighbours.map((other) => other.provider)].some(
+      (named) => named === "google" || named === "apple",
+    );
+    if (!isSurelySignIn && !isBesideSignInForm(row)) continue;
     found.set(provider, { control, sharing: sharingFor(provider, null) });
   }
+}
+
+/** How far up from a row of logos its sign-in form can be. */
+const SIGN_IN_FORM_LEVELS = 4;
+
+/** Whether a row of logos sits with a password field, rather than under an article. */
+function isBesideSignInForm(row: Element): boolean {
+  let around: Element | null = row;
+  for (let level = 0; around && level <= SIGN_IN_FORM_LEVELS; level += 1) {
+    if (around.querySelector(`input[type="password"]`)) return true;
+    around = around.parentElement;
+  }
+  return false;
 }

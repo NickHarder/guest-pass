@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Checkout · Made-up Night Shop</title>
+    <style>
+      body { background: #101014; color: #f2f2f2; }
+      .star::after { content: " *"; color: tomato; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+      .drawn-box input { position: absolute; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <form>
+        <p><label for="name">Name *</label><input id="name" /></p>
+        <p><label for="email">Email *</label><input id="email" type="email" /></p>
+        <p><label for="phone" class="star">Phone</label><input id="phone" /></p>
+        <p><label for="birthday" class="sr-only">Birthday</label><input id="birthday" placeholder="Birthday" /></p>
+        <div id="extras"></div>
+        <button type="button" id="redraw">Update totals</button>
+        <button type="submit">Place order</button>
+      </form>
+    </main>
+    <script>
+      // The shop draws its extras afresh after every change, from what it holds.
+      const held = { news: true, texts: true };
+      const draw = () => {
+        document.getElementById("extras").innerHTML = Object.entries({
+          news: "Email me offers",
+          texts: "Text me special deals",
+        })
+          .map(
+            ([name, words]) =>
+              `<p class="drawn-box"><label><input type="checkbox" id="${name}" name="${name}" ${held[name] ? "checked" : ""} /> ${words}</label></p>`,
+          )
+          .join("");
+        for (const name of Object.keys(held)) {
+          document.getElementById(name).addEventListener("change", (event) => {
+            held[name] = event.target.checked;
+          });
+        }
+      };
+      draw();
+      document.getElementById("redraw").addEventListener("click", draw);
+    </script>
+  </body>
+</html>
