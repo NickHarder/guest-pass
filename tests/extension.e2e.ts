@@ -301,6 +301,33 @@ describe("Guest Pass, end to end", () => {
     await page.close();
   });
 
+  it("shows a hidden card again when an app moves to another page without loading", async () => {
+    const page = await openShopPage(`${SHOP}/account/login?return=checkout`);
+    await clickOwnButton(page, "×");
+    await expect.poll(() => piecesText(page, "guest-pass-card")).toEqual([]);
+    await page.evaluate(() => {
+      history.pushState({}, "", "/checkout/sign-in-again");
+      document.body.append(document.createElement("p"));
+    });
+    await expect.poll(() => piecesText(page, "guest-pass-card")).toHaveLength(1);
+    await page.close();
+  });
+
+  it("keeps its spacing on a site whose styles reset every margin, on a narrow page", async () => {
+    const page = await openShopPage(`${SHOP}/account/login?return=checkout`);
+    await page.setViewportSize({ width: 340, height: 700 });
+    await page.addStyleTag({ content: "main > *, main > * + * { margin: 0; display: inline; }" });
+    const { gap, height } = await page.evaluate(() => {
+      const card = document.querySelector("guest-pass-card");
+      const box = card?.getBoundingClientRect();
+      const next = card?.nextElementSibling?.getBoundingClientRect();
+      return { gap: (next?.top ?? 0) - (box?.bottom ?? 0), height: box?.height ?? 0 };
+    });
+    expect(gap).toBeGreaterThanOrEqual(12);
+    expect(height).toBeLessThan(120);
+    await page.close();
+  });
+
   it("reads a page that never stays still, and puts its card above the columns", async () => {
     const page = await openShopPage(`${SHOP}/checkout/sign-in`);
     await expect

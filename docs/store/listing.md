@@ -18,7 +18,7 @@ Guest Pass helps on any site that asks you to sign in: stores, news sites, apps,
 - Shows what each "Sign in with Google", "Continue with Apple" or "Log in with Facebook" button shares before you click: your name, email address, profile picture, and in bold anything more, such as your birthday, contacts or files. Marks the one that shares the least.
 - On Google's, Apple's or another provider's own sign-in page, says which site is asking and what for.
 - Tags the phone, birthday and similar fields a store doesn't require, so you can leave them blank.
-- Unticks the boxes a store ticked for you that create an account, save your details or sign you up for emails and texts, with Undo beside each.
+- Unticks the boxes a sign-up or checkout form ticked for you that create an account, save your details or sign you up for emails and texts, with Undo beside each.
 - Tells you when a site asks you to sign in and no guest option was found.
 - Turns off for any site, or switch off the sign-in panel, the tags or the unticking on their own.
 
@@ -26,7 +26,7 @@ Almost half of stores don't make guest checkout the most prominent option, and 2
 
 ## Category
 
-Privacy & Security (it was Shopping in 0.1; sign-in walls and sign-in sharing are on any site).
+Privacy & Security
 
 ## Single purpose
 
@@ -36,8 +36,8 @@ On pages that ask you to sign in or sign up, shows the site's no-account option,
 ## Permission justifications
 
 - **Content script on all https pages** (`https://*/*`): a sign-in wall, a "Sign in with" button
-  or a provider's sign-in page can be on any site, so it is listed for every https page (0.1 was
-  limited to checkout, cart and sign-in addresses; Nick asked for 0.2 to work on any site). It
+  or a provider's sign-in page can be on any site, at any address, so no shorter list of sites
+  would do. It
   reads the page's buttons, links, labels and checkboxes, and on a provider's sign-in page the
   page's address, and nothing the person types. It reads the words of each control first and
   measures only the few that match, and draws nothing where there is nothing to help with.
@@ -70,6 +70,8 @@ https://nickharder.github.io/plot-armor-site/guest-pass/privacy.html (a copy of
 - 153 of the top 500 sites offer sign-in with a provider; only buttons that are plain links show
   their scopes before the click: Morkonda, Chiasson and van Oorschot, "Exploring Privacy
   Implications in OAuth Deployments", https://arxiv.org/abs/2209.04490
+- Apple's sign-in can ask for a name and an email address and nothing else ("at most"):
+  https://developer.apple.com/documentation/signinwithapplejs/clientconfigi/scope
 - What Google shares by default (name, email address, profile picture):
   https://support.google.com/accounts/answer/12849458
 - 87% of sites require a phone number; 35% of people would never give their date of birth:
