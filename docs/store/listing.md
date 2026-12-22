@@ -37,8 +37,9 @@ On pages that ask you to sign in or sign up, shows the site's no-account option,
 
 - **Content script on all https pages** (`https://*/*`): a sign-in wall, a "Sign in with" button
   or a provider's sign-in page can be on any site, at any address, so no shorter list of sites
-  would do. It reads the page's buttons, links, labels and checkboxes, and on a provider's sign-in
-  page the page's address, and nothing the person types. It reads the words of each control first
+  would do. It reads the page's buttons, links, labels, checkboxes and address, and which
+  checkboxes the person clicks, so it never unticks one they chose. It reads nothing the person
+  types. It reads the words of each control first
   and measures only the few that match, and draws nothing where there is nothing to help with.
 - **activeTab** and **scripting**: when the person presses "Check this page" in the popup, Guest
   Pass reads that one tab once, for a tab opened before it was installed.
@@ -50,8 +51,16 @@ No. Every script and word list is in the package.
 
 ## Data usage (privacy practices tab)
 
-- Does not collect any of the listed data types. Pages are read in memory and never stored or
-  transmitted.
+Chrome asks for data handled only in the browser to be disclosed too
+(https://developer.chrome.com/docs/webstore/program-policies/user-data-faq). None of it is sent
+anywhere, and none of what is read is stored.
+
+- Tick **Website content**: it reads the page's buttons, links, labels, checkboxes and address, in
+  memory, to find the guest option, what each sign-in shares and what can be skipped.
+- Tick **User activity**: it notices clicks on checkboxes, in memory, so it never unticks a box the
+  person chose. It ignores other clicks, and never watches typing, scrolling or network traffic.
+- Leave the rest unticked. **Web history** in particular: it keeps no list of pages visited, only
+  the names of sites the person turned it off on, as a setting.
 - Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
   purpose; not used for creditworthiness or lending.
 
@@ -88,7 +97,7 @@ and `node tools/make-promo-videos.ts` after `npm run build`:
 |---|---|
 | `store/images/screenshot-1-effect.png` | "Check out as a guest, first." The sign-in page with the card on top. |
 | `store/images/screenshot-2-sign-in.png` | "See what each sign-in shares." The panel on the news site's sign-in wall: Google, Facebook with birthday and friends in bold, Apple marked "Shares the least". |
-| `store/images/screenshot-3-form.png` | "Skip what the store doesn't need." Phone and birthday tagged Optional, the create-account box unticked. |
+| `store/images/screenshot-3-form.png` | "Skip what the store doesn’t need." Phone and birthday tagged Optional, the create-account box unticked. |
 | `store/images/screenshot-4-control.png` | "On or off, site by site." The popup reporting on the news site. |
 | `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The icon and four facts: keeps nothing it reads, never reads what you type, never fills in or sends a form, no account and no tracking. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in olive. |
