@@ -4,12 +4,12 @@
  * in the corner from the first frame, the subtract blade that cuts the old thing in two, the shared
  * end card with "An extension by Nick Harder"):
  *
- * - `promo-trailer.mp4`: 40 seconds, 1920x1080, with music (`tools/promo-music.ts`, in G major),
- *   for the listing's YouTube video: a made-up shop's sign-in wall, its guest link found at the
- *   bottom ("The guest option is hiding."); the sourced number (24% of US shoppers left a cart
- *   over a forced account); the blade, which cuts the wall in two and brings in the wall with
- *   Guest Pass's card on top; a made-up news site's sign-in wall with the panel that says what each
- *   sign-in shares; the popup; the end card.
+ * - `promo-trailer.mp4`: 30 seconds, 1920x1080, with music (`tools/promo-music.ts`, in G major),
+ *   for the listing's YouTube video: a made-up shop's sign-in wall, the camera going in
+ *   on its tiny guest link ("The guest option is hiding."); the blade, which cuts the wall in two
+ *   and brings in the wall with Guest Pass's card on top; the sourced number (24% of US shoppers
+ *   left a cart over a forced account); the panel that says what each sign-in shares, on a made-up
+ *   news site; the popup; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the wall, the cut,
  *   the end card.
  * - `promo-short.mp4`: the same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok.
@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { beatSeconds, type MusicPlan, promoMusicWav } from "./promo-music.ts";
 import { type Shots, takeShots } from "./promo-shots.ts";
 import {
+  cameraMovedIn,
   cornerIconHtml,
   cornerIconShown,
   endCardAnimations,
@@ -58,8 +59,7 @@ const STILLS_ARGUMENT_INDEX = process.argv.indexOf("--stills");
 const STILLS_FOLDER =
   STILLS_ARGUMENT_INDEX >= 0 ? process.argv[STILLS_ARGUMENT_INDEX + 1] : undefined;
 
-/** Guest Pass's olive and chartreuse (`src/icons/icon.svg`), and the family's muted text. */
-const MUTED_COLOR = "#666a76";
+/** Guest Pass's olive and chartreuse (`src/icons/icon.svg`). */
 const ACCENT_COLOR = "#4e5d12";
 const BRIGHT_ACCENT_COLOR = "#c9dc6a";
 
@@ -86,7 +86,7 @@ const BRAND: FamilyBrand = {
 };
 
 /** The scenes, in order; a cut plays some of them. */
-const SCENE_NAMES = ["wall", "number", "swap", "signin", "control", "close"] as const;
+const SCENE_NAMES = ["wall", "swap", "number", "signin", "control", "close"] as const;
 type SceneName = (typeof SCENE_NAMES)[number];
 
 /** A cut of the video: when each scene starts and ends, its stage, its size and its file. */
@@ -101,21 +101,21 @@ interface Cut {
 /** The trailer: the plan's beat sheet. */
 const TRAILER_CUT: Cut = {
   fileName: "promo-trailer.mp4",
-  totalSeconds: 40,
+  totalSeconds: 30,
   upright: false,
   scale: 1.5,
   sceneSeconds: {
-    wall: [0, 8],
-    number: [8, 14],
-    swap: [14, 21],
-    signin: [21, 27],
-    control: [27, 33],
-    close: [33, 40],
+    wall: [0, 5.5],
+    swap: [5.5, 12],
+    number: [12, 16],
+    signin: [16, 21.5],
+    control: [21.5, 25],
+    close: [25, 30],
   },
 };
 
 /** The 15-second cuts: the wall, the swap, the end card. */
-const SHORT_SCENES = { wall: [0, 5.5], swap: [5.5, 10], close: [10, 15] } as const;
+const SHORT_SCENES = { wall: [0, 4.3], swap: [4.3, 10], close: [10, 15] } as const;
 const SHORT_CUT: Cut = {
   fileName: "promo-video.mp4",
   totalSeconds: 15,
@@ -132,7 +132,7 @@ const UPRIGHT_CUT: Cut = {
 };
 
 /** The swap scene's moments, in seconds from its start in the trailer. */
-const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 3.2 } as const;
+const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 2.6 } as const;
 
 /** How long `flownIn` and `slammedIn` take to land, in seconds (`tools/promo-stage.ts`). */
 const FLY_IN_SECONDS = 0.5;
@@ -172,43 +172,70 @@ interface Layout {
   readonly width: number;
   readonly height: number;
   /** The words: a column on the left of the wide stage, a band at the top of the upright one. */
-  readonly words: { left: number; top: number; width: number; captionSize: number };
-  /** The picture's box: its top and height, and its right edge (wide) or centre (upright). */
-  readonly picture: { top: number; height: number };
+  readonly words: { left: number; top: number; width: number; captionHeight: number };
+  /** The box a picture is fitted into, and centred in. */
+  readonly picture: { left: number; top: number; width: number; height: number };
+  /** Whether the words are centred above the picture, not in a column beside it. */
+  readonly centred: boolean;
   readonly upright: boolean;
 }
 
 const WIDE_LAYOUT: Layout = {
   width: stageSize.width,
   height: stageSize.height,
-  words: { left: 96, top: 200, width: 560, captionSize: 56 },
-  picture: { top: 96, height: 580 },
+  words: { left: 80, top: 190, width: 500, captionHeight: 130 },
+  picture: { left: 610, top: 80, width: 610, height: 580 },
+  centred: false,
   upright: false,
+};
+/** The sign-in scene: its words above, so the panel's own words are as large as they can be. */
+const PANEL_LAYOUT: Layout = {
+  ...WIDE_LAYOUT,
+  words: { left: 140, top: 56, width: 1000, captionHeight: 66 },
+  picture: { left: 190, top: 216, width: 900, height: 440 },
+  centred: true,
 };
 const UPRIGHT_LAYOUT: Layout = {
   width: uprightStageSize.width,
   height: uprightStageSize.height,
-  words: { left: 40, top: 150, width: 640, captionSize: 52 },
-  picture: { top: 470, height: 720 },
+  words: { left: 40, top: 150, width: 640, captionHeight: 122 },
+  picture: { left: 40, top: 450, width: 640, height: 730 },
+  centred: true,
   upright: true,
 };
 
-/** Where a picture of a size sits in a layout. */
+/** Where a picture sits: as large as its box allows, in the middle of it. */
 function picturePlace(
   layout: Layout,
   png: Buffer,
 ): { left: number; top: number; width: number; height: number; scale: number } {
+  const box = layout.picture;
   const size = cssSizeOf(png);
-  const scale = layout.picture.height / size.height;
+  const scale = Math.min(box.height / size.height, box.width / size.width);
   const width = size.width * scale;
-  const left = layout.upright ? (layout.width - width) / 2 : layout.width - 100 - width;
-  return { left, top: layout.picture.top, width, height: layout.picture.height, scale };
+  const height = size.height * scale;
+  return {
+    left: box.left + (box.width - width) / 2,
+    top: box.top + (box.height - height) / 2,
+    width,
+    height,
+    scale,
+  };
 }
 
-/** One picture on the stage, as a framed card. */
-function pictureHtml(id: string, png: Buffer, layout: Layout, extraStyle = ""): string {
+/**
+ * One picture on the stage, as a framed card. What is in the frame can be moved in on by the
+ * camera, as `#<id>-camera`, with anything drawn over the picture.
+ */
+function pictureHtml(
+  id: string,
+  png: Buffer,
+  layout: Layout,
+  extraStyle = "",
+  overPicture = "",
+): string {
   const place = picturePlace(layout, png);
-  return `<div class="at window" id="${id}" style="left:${place.left}px;top:${place.top}px;width:${place.width}px;height:${place.height}px;${extraStyle}"><img alt="" src="${dataAddressOf(png, "image/png")}" style="display:block;width:100%;height:100%"></div>`;
+  return `<div class="at window" id="${id}" style="left:${place.left}px;top:${place.top}px;width:${place.width}px;height:${place.height}px;background:#fff;${extraStyle}"><div id="${id}-camera" style="position:absolute;inset:0"><img alt="" src="${dataAddressOf(png, "image/png")}" style="display:block;width:100%;height:100%">${overPicture}</div></div>`;
 }
 
 /** The words of a scene: a caption, maybe a second caption in its place, and a line under them. */
@@ -220,25 +247,35 @@ function wordsHtml(
   secondCaption?: string,
 ): string {
   const { left, top, width } = layout.words;
-  const align = layout.upright ? "text-align:center;" : "";
+  const align = layout.centred ? "text-align:center;" : "";
   const second =
     secondCaption === undefined
       ? ""
-      : `<div class="caption pop" id="${prefix}-caption-2" style="position:absolute;left:0;top:0;width:100%;${align}">${secondCaption}</div>`;
+      : `<div class="caption pop" id="${prefix}-caption-2" style="position:absolute;left:0;top:0;width:100%;padding:0;${align}">${secondCaption}</div>`;
   return `<div class="at" style="left:${left}px;top:${top}px;width:${width}px;${align}">
-    <div style="position:relative;min-height:${Math.ceil(layout.words.captionSize * 1.08 * 2)}px">
-      <div class="caption pop" id="${prefix}-caption" style="${align}">${caption}</div>${second}
+    <div style="position:relative;min-height:${layout.words.captionHeight}px">
+      <div class="caption pop" id="${prefix}-caption" style="padding:0;${align}">${caption}</div>${second}
     </div>
-    <div class="sub pop" id="${prefix}-sub" style="margin-top:${layout.upright ? 18 : 28}px;${align}">${sub}</div>
+    <div class="sub pop" id="${prefix}-sub" style="padding:0;margin-top:${layout.centred ? 18 : 28}px;${align}">${sub}</div>
   </div>`;
 }
 
-/** The ring that finds the store's own guest link at the foot of the wall. */
+/** The ring that finds the store's own guest link at the foot of the wall, drawn on its picture. */
 function guestRingHtml(shots: Shots, layout: Layout): string {
-  const place = picturePlace(layout, shots.wallBefore);
+  const { scale } = picturePlace(layout, shots.wallBefore);
   const link = shots.guestLinkInWall;
-  const pad = 10;
-  return `<div class="at pop" id="wall-ring" style="left:${place.left + (link.x - pad) * place.scale}px;top:${place.top + (link.y - pad) * place.scale}px;width:${(link.width + pad * 2) * place.scale}px;height:${(link.height + pad * 2) * place.scale}px;border:5px solid ${BRIGHT_ACCENT_COLOR};border-radius:999px;box-shadow:0 0 0 4px ${ACCENT_COLOR},0 0 30px ${BRIGHT_ACCENT_COLOR};z-index:12"></div>`;
+  const pad = 6;
+  return `<div class="pop" id="wall-ring" style="position:absolute;left:${(link.x - pad) * scale}px;top:${(link.y - pad) * scale}px;width:${(link.width + pad * 2) * scale}px;height:${(link.height + pad * 2) * scale}px;box-sizing:border-box;border:2.5px solid ${ACCENT_COLOR};border-radius:999px;box-shadow:0 0 0 2px ${BRIGHT_ACCENT_COLOR}"></div>`;
+}
+
+/** The middle of the store's guest link, in percent of the wall's picture, for the camera. */
+function guestLinkFocus(shots: Shots): { x: number; y: number } {
+  const link = shots.guestLinkInWall;
+  const wall = cssSizeOf(shots.wallBefore);
+  return {
+    x: ((link.x + link.width / 2) / wall.width) * 100,
+    y: Math.min(100, ((link.y + link.height / 2) / wall.height) * 100 + 2),
+  };
 }
 
 /** The stage for a layout: every scene, the corner icon. */
@@ -253,17 +290,13 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
   ${familyFontFaceCss(REPOSITORY_ROOT)}
   ${familyStageCss(layout.width, layout.height)}
-  .caption { font-size: ${layout.words.captionSize}px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.08; }
-  .sub { font-size: 27px; font-weight: 500; color: ${MUTED_COLOR}; line-height: 1.35; }
-  .window { border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(40, 36, 28, .22); background: #fff; }
   .number { font-size: 200px; font-weight: 800; letter-spacing: -0.05em; line-height: 1; color: ${ACCENT_COLOR}; }
 </style></head><body>
   ${cornerIconHtml(BRAND)}
 
   <div class="scene" id="wall">
     ${wordsHtml(layout, "wall", "Just want to buy it?", "47% of stores don’t put guest checkout first.", "The guest option is hiding.")}
-    ${pictureHtml("wall-picture", shots.wallBefore, layout)}
-    ${guestRingHtml(shots, layout)}
+    ${pictureHtml("wall-picture", shots.wallBefore, layout, "", guestRingHtml(shots, layout))}
   </div>
 
   ${
@@ -272,7 +305,7 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
       : `<div class="scene" id="number">
     <div class="at centered" style="top:150px">
       <div class="number pop" id="number-figure">24%</div>
-      <div class="caption pop" id="number-caption" style="margin-top:18px;padding:0 160px">of US shoppers left a cart because a store wanted an account.</div>
+      <div class="caption pop" id="number-caption" style="margin-top:18px;padding:0 140px">of US shoppers left a cart because a store wanted an account.</div>
       <div class="sub pop" id="number-sub" style="margin-top:26px">Baymard Institute, survey of 4,384 US adults, 2022</div>
     </div>
   </div>`
@@ -289,13 +322,13 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
     layout.upright
       ? ""
       : `<div class="scene" id="signin">
-    ${wordsHtml(layout, "signin", 'See what each <span style="white-space:nowrap">sign-in</span> shares.', "On any site, before you click. Anything extra in bold.")}
-    ${pictureHtml("signin-picture", shots.newsWallAfter, layout)}
+    ${wordsHtml(PANEL_LAYOUT, "signin", 'See what each <span style="white-space:nowrap">sign-in</span> shares.', "Before you click. Extras in bold.")}
+    ${pictureHtml("signin-picture", shots.signInPanel, PANEL_LAYOUT)}
   </div>
 
   <div class="scene" id="control">
-    ${wordsHtml(layout, "control", "On or off, site by site.", "It keeps nothing it reads, and never reads what you type.")}
-    ${pictureHtml("control-picture", shots.popup, { ...layout, picture: { top: 150, height: 440 } })}
+    ${wordsHtml(layout, "control", "On or off, site by site.", "Turn off any part you don’t want.")}
+    ${pictureHtml("control-picture", shots.popup, layout)}
   </div>`
   }
 
@@ -319,7 +352,7 @@ function shownUntil(selector: string, startSeconds: number, endSeconds: number):
 }
 
 /** Every animation of a cut. A scene's moments are seconds from its start in the trailer. */
-function animationsOf(cut: Cut): StageAnimation[] {
+function animationsOf(cut: Cut, shots: Shots): StageAnimation[] {
   const animations: StageAnimation[] = [];
   const closeStart = cut.sceneSeconds.close?.[0] ?? cut.totalSeconds;
   animations.push(cornerIconShown(closeStart));
@@ -332,17 +365,28 @@ function animationsOf(cut: Cut): StageAnimation[] {
     const at = (trailerOffsetSeconds: number): number => startSeconds + trailerOffsetSeconds * pace;
     animations.push(sceneShown(`#${sceneName}`, startSeconds, endSeconds, cut.totalSeconds));
     if (sceneName === "wall") {
-      const foundAt = at(3.2);
+      // The question, then the camera goes in on the tiny link, and the answer lands with it.
+      const cameraStarts = startSeconds + 0.7;
+      const foundAt = cameraStarts + 1.3;
       animations.push(shownUntil("#wall-caption", startSeconds, foundAt));
       animations.push(shownOnCut("#wall-picture", startSeconds));
-      animations.push(poppedIn("#wall-ring", foundAt - 0.4 * pace, "scale(1.6)"));
+      animations.push(
+        cameraMovedIn(
+          "#wall-picture-camera",
+          cameraStarts,
+          foundAt + 0.1,
+          guestLinkFocus(shots),
+          2.3,
+        ),
+      );
       animations.push(slammedIn("#wall-caption-2", foundAt));
-      animations.push(poppedIn("#wall-sub", foundAt + 0.9 * pace));
+      animations.push(poppedIn("#wall-ring", foundAt + 0.2, "scale(1.6)"));
+      animations.push(poppedIn("#wall-sub", foundAt + 0.9));
     }
     if (sceneName === "number") {
       animations.push(slammedIn("#number-figure", at(0.3)));
-      animations.push(poppedIn("#number-caption", at(1.1)));
-      animations.push(poppedIn("#number-sub", at(2.4)));
+      animations.push(poppedIn("#number-caption", at(0.8)));
+      animations.push(poppedIn("#number-sub", at(1.6)));
     }
     if (sceneName === "swap") {
       const subtractAt = at(SWAP_MOMENTS.subtract);
@@ -351,16 +395,26 @@ function animationsOf(cut: Cut): StageAnimation[] {
       const landsAt = at(SWAP_MOMENTS.after) + FLY_IN_SECONDS;
       animations.push(slammedIn("#swap-caption", landsAt - SLAM_SECONDS));
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
+      // Then the camera goes in on the card, so its words can be read.
+      const cameraStarts = at(SWAP_MOMENTS.sub) + 0.6;
+      const card = { x: 50, y: 17 };
+      animations.push(
+        cameraMovedIn("#swap-after-camera", cameraStarts, cameraStarts + 1.4, card, 1.12),
+      );
     }
     if (sceneName === "signin") {
       animations.push(shownOnCut("#signin-caption", startSeconds));
       animations.push(poppedIn("#signin-picture", at(0.4), "translateY(60px) scale(.94)"));
-      animations.push(poppedIn("#signin-sub", at(1.8)));
+      animations.push(poppedIn("#signin-sub", at(1.5)));
+      // In on the line in bold: what Facebook would hand over beyond a name and a picture.
+      animations.push(
+        cameraMovedIn("#signin-picture-camera", at(2.6), at(4.2), { x: 50, y: 40 }, 1.05),
+      );
     }
     if (sceneName === "control") {
       animations.push(shownOnCut("#control-caption", startSeconds));
       animations.push(poppedIn("#control-picture", at(0.4), "translateY(60px) scale(.94)"));
-      animations.push(poppedIn("#control-sub", at(1.8)));
+      animations.push(poppedIn("#control-sub", at(1.3)));
     }
     if (sceneName === "close") {
       animations.push(...endCardAnimations(startSeconds, BRAND.detail !== null));
@@ -398,7 +452,7 @@ for (const cut of [TRAILER_CUT, SHORT_CUT, UPRIGHT_CUT]) {
   const layout = cut.upright ? UPRIGHT_LAYOUT : WIDE_LAYOUT;
   const filming: Filming = {
     stageHtml: stageHtmlOf(shots, layout),
-    animations: animationsOf(cut),
+    animations: animationsOf(cut, shots),
     totalSeconds: cut.totalSeconds,
     framesPerSecond: 30,
     scale: cut.scale,

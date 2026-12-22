@@ -98,6 +98,8 @@ describe("readSignInWall", () => {
       "No thanks, continue as guest",
       "Sign in as guest",
       "Skip login",
+      "Book as guest",
+      "Watch without an account",
     ]) {
       const reading = readSignInWall(
         loadMain(`${SIGN_IN_FORM}<button id="guest">${words}</button>`),
@@ -147,6 +149,11 @@ describe("readSignInWall", () => {
     const reading = readSignInWall(page);
     if (reading.kind !== "wall") throw new Error("expected a wall");
     expect(reading.cardAnchor.id).toBe("columns");
+  });
+
+  it("ignores a guest option that can't be pressed", () => {
+    const page = loadMain(`${SIGN_IN_FORM}<button disabled>Continue as guest</button>`);
+    expect(readSignInWall(page).kind).toBe("wall-without-guest");
   });
 
   it("ignores a guest option that is hidden", () => {
@@ -237,6 +244,20 @@ describe("fields that are required without saying so in markup", () => {
 });
 
 describe("sign-up boxes", () => {
+  it("knows a rewards program, text alerts and a saved card, and leaves order texts", () => {
+    const words = [
+      "Join our rewards program",
+      "Sign up for text alerts",
+      "Save this card for future purchases",
+      "I want to receive SMS notifications for my order",
+    ];
+    const boxes = words.map(
+      (label, index) => `<label><input type="checkbox" id="box${index}" checked> ${label}</label>`,
+    );
+    const page = loadMain(`<form><input type="email">${boxes.join("")}</form>`);
+    expect(tickedSignUpBoxIds(page)).toEqual(["box0", "box1", "box2"]);
+  });
+
   it("leaves alone a search filter, a settings page and a contact form's copy", () => {
     const offers = `<label><input type="checkbox" id="x" checked> Special offers</label>`;
     expect(tickedSignUpBoxIds(loadMain(`<form>${offers}</form>`))).toEqual([]);

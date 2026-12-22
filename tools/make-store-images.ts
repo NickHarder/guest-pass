@@ -3,7 +3,7 @@
  * family's shared frames (`tools/store-frames.ts`, the same file in every extension of the family)
  * and in the brand guide's order: (1) the effect, the card over a made-up shop's sign-in wall;
  * (2) what each sign-in shares, on a made-up news site's wall; (3) the checkout form with its tags and unticked
- * boxes; (4) control, the popup on the news site; (5) privacy, the closing line over the welcome page. Then the
+ * boxes; (4) control, the popup on the news site; (5) privacy, the closing line over four short facts. Then the
  * 440x280 small promo tile and the 1400x560 marquee tile. The shop and the news site are made up (`store/demo-*.html`).
  *
  * Run after `npm run build`: `node tools/make-store-images.ts` (needs Playwright's Chromium).
@@ -23,6 +23,7 @@ import {
   marqueeTilePage,
   marqueeTileSizeInPixels,
   pictureAreaHeightInPixels,
+  privacyFactsPicture,
   screenshotPage,
   screenshotSizeInPixels,
   smallTilePage,
@@ -108,8 +109,8 @@ async function main(): Promise<void> {
         croppedPicture(
           dataAddressOf(shots.news),
           1060,
-          { x: 290, y: 186, width: 480, height: 508 },
-          1.0,
+          shots.panelInNews,
+          area / shots.panelInNews.height,
         ),
       ),
     );
@@ -138,8 +139,13 @@ async function main(): Promise<void> {
       "screenshot-5-privacy.png",
       await screenshot(
         familyClosingLine,
-        "It keeps nothing it reads, and never reads what you type.",
-        cardPicture(dataAddressOf(shots.welcome), 1000, area),
+        null,
+        privacyFactsPicture(guestPass, [
+          "Keeps nothing it reads.",
+          "Never reads what you type.",
+          "Never fills in or sends a form.",
+          "No account. No tracking.",
+        ]),
       ),
     );
     writeStoreImage(
@@ -151,11 +157,7 @@ async function main(): Promise<void> {
       await drawImage(
         page,
         marqueeTileSizeInPixels,
-        marqueeTilePage(
-          fontFaceCss,
-          guestPass,
-          cardPicture(dataAddressOf(shots.wallAfter), 700, 460),
-        ),
+        marqueeTilePage(fontFaceCss, guestPass, cardPicture(dataAddressOf(shots.card), 700, 460)),
       ),
     );
   } finally {

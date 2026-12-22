@@ -3,7 +3,7 @@
  * extension in Chromium on the made-up shop in `store/` (Larkspur Goods, no real store's name or
  * look): the sign-in wall without and with Guest Pass, the checkout form with its tags and
  * unticked boxes, a made-up news site's sign-in wall with the panel that says what each sign-in
- * shares (The Fenwick Courier), the popup reporting on it, and the welcome page.
+ * shares (The Fenwick Courier), and the popup reporting on it.
  */
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -73,13 +73,12 @@ export interface Shots {
   readonly formAfter: Buffer;
   /** The news site's sign-in wall with the guest card and the sign-in panel, 1060x860. */
   readonly news: Buffer;
-  /** The news site's wall alone, without and with Guest Pass. */
-  readonly newsWallBefore: Buffer;
-  readonly newsWallAfter: Buffer;
+  /** The sign-in panel alone, with a little of the wall around it. */
+  readonly signInPanel: Buffer;
+  /** Where the panel and the buttons under it sit in `news`, in CSS pixels. */
+  readonly panelInNews: { x: number; y: number; width: number; height: number };
   /** The popup open on the news site. */
   readonly popup: Buffer;
-  /** The welcome page. */
-  readonly welcome: Buffer;
 }
 
 /** Take the pictures, each at twice its CSS pixels. */
@@ -150,9 +149,9 @@ export async function takeShots(): Promise<Shots> {
     const card = await page.screenshot({
       clip: {
         x: cardBox.x - 24,
-        y: cardBox.y - 60,
+        y: cardBox.y - 82,
         width: cardBox.width + 48,
-        height: cardBox.height + 200,
+        height: cardBox.height + 196,
       },
     });
 
@@ -165,16 +164,28 @@ export async function takeShots(): Promise<Shots> {
     await page.waitForTimeout(900);
     const formAfter = await page.locator("main").screenshot();
 
-    await setSiteOff(true);
     await page.setViewportSize({ width: 1060, height: 860 });
     await page.goto(NEWS_ADDRESS);
-    await page.waitForTimeout(600);
-    const newsWallBefore = await page.locator("#wall").screenshot();
-    await setSiteOff(false);
     await page.waitForTimeout(900);
-    const newsWallAfter = await page.locator("#wall").screenshot();
     await page.evaluate(() => window.scrollTo(0, 0));
     const news = await page.screenshot();
+    const panelBox = await ownElementBox(context, page, "guest-pass-sign-in");
+    const buttonsBox = await page.locator("#social-row").boundingBox();
+    if (!buttonsBox) throw new Error("the news site's sign-in buttons didn't draw");
+    const panelInNews = {
+      x: panelBox.x - 20,
+      y: panelBox.y - 14,
+      width: panelBox.width + 40,
+      height: buttonsBox.y + buttonsBox.height - panelBox.y + 30,
+    };
+    const signInPanel = await page.screenshot({
+      clip: {
+        x: panelBox.x - 12,
+        y: panelBox.y - 12,
+        width: panelBox.width + 24,
+        height: buttonsBox.y - panelBox.y + 60,
+      },
+    });
 
     // The popup, opened on the news site: it asks that tab's own content script what it did.
     const checkoutTabId = await worker.evaluate(async () => {
@@ -193,11 +204,6 @@ export async function takeShots(): Promise<Shots> {
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
     await popupPage.waitForTimeout(800);
     const popup = await popupPage.locator("body").screenshot();
-
-    const welcomePage = await context.newPage();
-    await welcomePage.setViewportSize({ width: 1000, height: 640 });
-    await welcomePage.goto(`chrome-extension://${extensionId}/welcome.html`);
-    const welcome = await welcomePage.screenshot();
     return {
       signInWithCard,
       wallBefore,
@@ -207,10 +213,9 @@ export async function takeShots(): Promise<Shots> {
       formBefore,
       formAfter,
       news,
-      newsWallBefore,
-      newsWallAfter,
+      signInPanel,
+      panelInNews,
       popup,
-      welcome,
     };
   } finally {
     await context.close();

@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Guest Pass",
   "version": "0.3.0",
+  "minimum_chrome_version": "121",
   "description": "Finds the guest option on sign-in walls and shows what each Sign in with button shares. Nothing leaves your browser.",
   "icons": {
     "16": "icons/icon-16.png",
