@@ -117,7 +117,7 @@ async function main(): Promise<void> {
     writeStoreImage(
       "screenshot-3-form.png",
       await screenshot(
-        "Skip what the store doesn't need.",
+        "Skip what the store doesn’t need.",
         "Optional fields tagged. Sign-up boxes unticked, with Undo.",
         croppedPicture(
           dataAddressOf(shots.formAfter),
