@@ -7,7 +7,7 @@
  * - `promo-trailer.mp4`: 30 seconds, 1920x1080, with music (`tools/promo-music.ts`, in G major),
  *   for the listing's YouTube video: a made-up shop's sign-in wall, the camera going in
  *   on its tiny guest link ("The guest option is hiding."); the blade, which cuts the wall in two
- *   and brings in the wall with Guest Pass's card on top; the sourced number (24% of US shoppers
+ *   and brings in the page with Guest Pass's card on top; the sourced number (24% of US shoppers
  *   left a cart over a forced account); the panel that says what each sign-in shares, on a made-up
  *   news site; the popup; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the wall, the cut,
@@ -313,7 +313,7 @@ function stageHtmlOf(shots: Shots, layout: Layout): string {
 
   <div class="scene" id="swap">
     ${pictureHtml("swap-before", shots.wallBefore, layout)}
-    ${pictureHtml("swap-after", shots.wallAfter, layout, "opacity:0")}
+    ${pictureHtml("swap-after", shots.card, layout, "opacity:0")}
     ${subtractStrokeHtml("swap-stroke", BRAND, strokeBox)}
     ${wordsHtml(layout, "swap", "Check out. Skip the account.", "Guest Pass puts the store’s own guest option on top.")}
   </div>
@@ -395,11 +395,11 @@ function animationsOf(cut: Cut, shots: Shots): StageAnimation[] {
       const landsAt = at(SWAP_MOMENTS.after) + FLY_IN_SECONDS;
       animations.push(slammedIn("#swap-caption", landsAt - SLAM_SECONDS));
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
-      // Then the camera goes in on the card, so its words can be read.
+      // Then the camera goes in until Guest Pass's card fills the picture.
       const cameraStarts = at(SWAP_MOMENTS.sub) + 0.6;
-      const card = { x: 50, y: 17 };
+      const card = { x: 50, y: 60 };
       animations.push(
-        cameraMovedIn("#swap-after-camera", cameraStarts, cameraStarts + 1.4, card, 1.12),
+        cameraMovedIn("#swap-after-camera", cameraStarts, cameraStarts + 1.4, card, 1.04),
       );
     }
     if (sceneName === "signin") {
