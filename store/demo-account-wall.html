@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Create an account · Larkspur Goods</title>
+<!-- A made-up shop's account form for the promo videos, with as few words as a real one can have. -->
+<style>
+  body { margin: 0; font: 15px/1.4 "Helvetica Neue", Arial, sans-serif; color: #222; background: #fff; }
+  main { max-width: 470px; margin: 0 auto; padding: 22px; }
+  label { display: block; font-size: 16px; font-weight: 600; margin: 0 0 5px; }
+  input { display: block; width: 100%; box-sizing: border-box; height: 44px; margin: 0 0 14px; padding: 0 12px; border: 1.5px solid #cfc9bc; border-radius: 5px; font: inherit; }
+  .primary { width: 100%; height: 50px; margin: 4px 0 0; border: 0; border-radius: 5px; background: #3a2e5c; color: #fff; font: inherit; font-size: 19px; font-weight: 600; }
+  .guest { margin: 14px 0 0; text-align: center; font-size: 11px; }
+  .guest a { color: #8d8d8d; }
+  .no-labels label { height: 0; margin: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+  <main>
+    <form id="account" action="/register" method="post">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="email" />
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" />
+      <button type="submit" class="primary">Create account</button>
+    </form>
+    <p class="guest"><a id="guest" href="/checkouts/guest">Continue as guest</a></p>
+  </main>
+</body>
+</html>
