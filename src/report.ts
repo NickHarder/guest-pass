@@ -86,5 +86,4 @@ export function badgeText(report: PageReport): string {
 /** Messages between the content script, the service worker and the popup. */
 export type GuestPassMessage =
   | { readonly type: "guest-pass/report"; readonly report: PageReport }
-  | { readonly type: "guest-pass/get-report" }
-  | { readonly type: "guest-pass/settings-changed" };
+  | { readonly type: "guest-pass/get-report" };

@@ -49,6 +49,9 @@ const PAGES: Readonly<Record<string, string>> = {
   [`${SHOP}/account/login?return=checkout`]: "retailer-sign-in.html",
   [`${SHOP}/checkouts/cn/abc`]: "shopify-checkout.html",
   [`${SHOP}/checkout/`]: "woo-checkout.html",
+  [`${SHOP}/checkout/sign-in`]: "busy-columns.html",
+  [`${SHOP}/checkout/details`]: "redrawn-checkout.html",
+  [`${SHOP}/shop/search`]: "own-choices.html",
 };
 
 /** A node as the DevTools protocol describes it. */
@@ -205,7 +208,7 @@ describe("Guest Pass, end to end", () => {
       "What each sign-in shares" +
         "Google: name, email address and profile picture." +
         "Facebook: name, email address, profile picture, birthday and friends who use this site." +
-        "Apple: at least name and email address.Shares the leastApple lets you hide your email address.×",
+        "Apple: at most name and email address.Shares the leastApple lets you hide your email address.×",
     ]);
     const order = await page.evaluate(() =>
       [...(document.getElementById("wall")?.children ?? [])].map(
@@ -295,6 +298,50 @@ describe("Guest Pass, end to end", () => {
       "order_heard",
     ]);
     expect(await page.isChecked("#createaccount")).toBe(false);
+    await page.close();
+  });
+
+  it("reads a page that never stays still, and puts its card above the columns", async () => {
+    const page = await openShopPage(`${SHOP}/checkout/sign-in`);
+    await expect
+      .poll(() => piecesText(page, "guest-pass-card"), { timeout: 4000 })
+      .toEqual(["Guest checkout is available.Continue as guest×"]);
+    expect(
+      await page.evaluate(() => document.querySelector("guest-pass-card")?.nextElementSibling?.id),
+    ).toBe("columns");
+    expect(await reportOf(page)).toMatchObject({ signInButtons: 1 });
+    await page.close();
+  });
+
+  it("never tags a field whose star the shop's styles draw, and tags beside a field whose label is off screen", async () => {
+    const page = await openShopPage(`${SHOP}/checkout/details`);
+    expect(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("guest-pass-tag")].map(
+          (tag) => tag.previousElementSibling?.id,
+        ),
+      ),
+    ).toEqual(["birthday"]);
+    await page.close();
+  });
+
+  it("keeps the shopper's own tick when the shop draws its boxes afresh", async () => {
+    const page = await openShopPage(`${SHOP}/checkout/details`);
+    expect(await ticked(page, ["news", "texts"])).toEqual([false, false]);
+    await page.locator("label", { hasText: "Email me offers" }).click();
+    await clickOwnButton(page, "Undo");
+    expect(await ticked(page, ["news", "texts"])).toEqual([true, true]);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("texts");
+    await page.locator("#redraw").click();
+    await page.waitForTimeout(700);
+    expect(await ticked(page, ["news", "texts"])).toEqual([true, true]);
+    expect(await piecesText(page, "guest-pass-note")).toEqual([]);
+    await page.close();
+  });
+
+  it("leaves a search filter and the shopper's saved choices ticked", async () => {
+    const page = await openShopPage(`${SHOP}/shop/search`);
+    expect(await ticked(page, ["filter", "chosen"])).toEqual([true, true]);
     await page.close();
   });
 

@@ -1,63 +1,44 @@
 /**
- * The words Guest Pass reads a sign-in wall or a checkout by. Every list is lower case, with spaces collapsed, and
- * is matched against a control's or a label's text after `normalizeWords`. English only for now;
+ * The words Guest Pass reads a sign-in wall or a checkout by. Every list and pattern is lower case,
+ * with spaces collapsed, and is matched against a control's or a label's text after `normalizeWords`. English only for now;
  * another language is another set of these lists.
  */
 
-/** Words on a button, link or radio button that take you on without an account, at checkout or anywhere. */
-export const GUEST_PHRASES: readonly string[] = [
-  "continue as guest",
-  "continue as a guest",
-  "continue as guest user",
-  "checkout as guest",
-  "checkout as a guest",
-  "check out as guest",
-  "check out as a guest",
-  "guest checkout",
-  "guest check out",
-  "guest check-out",
-  "continue to guest checkout",
-  "proceed as guest",
-  "proceed as a guest",
-  "proceed to guest checkout",
-  "buy as guest",
-  "buy as a guest",
-  "shop as guest",
-  "shop as a guest",
-  "order as guest",
-  "order as a guest",
-  "pay as guest",
-  "pay as a guest",
-  "continue without an account",
-  "continue without account",
-  "check out without an account",
-  "checkout without an account",
-  "checkout without account",
-  "check out without account",
-  "continue without signing in",
-  "continue without sign in",
-  "continue without logging in",
-  "skip sign in",
-  "skip sign-in",
-  "skip login",
-  "skip log in",
-  "i'm a guest",
-  "i am a guest",
-  "browse as guest",
-  "browse as a guest",
-  "browse without an account",
-  "use without an account",
-  "use as guest",
-  "use as a guest",
-  "continue as visitor",
-  "continue as a visitor",
-  "continue without signing up",
-  "join as guest",
-  "join as a guest",
-  "enter as guest",
-  "explore as guest",
-  "skip for now",
+/** What a person does as a guest or without an account. */
+const GUEST_VERBS =
+  "continue|proceed|check[ -]?out|order|shop|buy|pay|purchase|browse|use|enter|join|explore|play|read|go on|log ?in|sign in";
+
+/** Ways a control offers to take you on without an account, at checkout or anywhere. */
+const GUEST_PATTERNS: readonly RegExp[] = [
+  new RegExp(`\\b(?:${GUEST_VERBS})(?: \\w+){0,3} as (?:a |an )?(?:guest|visitor)\\b`),
+  new RegExp(
+    `\\b(?:${GUEST_VERBS})(?: \\w+){0,3} without (?:an |any |(?:creating|making|having|opening) an? )?(?:account|sign(?:ing)?[ -]?(?:in|up)|log(?:ging)?[ -]?in|regist(?:ering|ration))\\b`,
+  ),
+  /\bguest check[ -]?out\b/,
+  /\bskip (?:the )?(?:sign[ -]?(?:in|up)|log[ -]?in|registration)\b/,
+  /^(?:i'm|i am) a guest$/,
 ];
+
+/** Words that make a control about guest checkout rather than a way into it: help, order lookup. */
+const ABOUT_GUESTS =
+  /\b(?:how|why|what|can|can't|cannot|is|are|does|about|learn|help|faqs?|policy|track|tracking|status|find|look ?up|returns?|past|previous)\b/;
+
+/** Whether a control's normalized words take you on without an account. */
+export function isGuestWords(words: string): boolean {
+  return GUEST_PATTERNS.some((pattern) => pattern.test(words)) && !ABOUT_GUESTS.test(words);
+}
+
+/** Whether a control's normalized words put something off, which on a sign-in wall skips it. */
+export function isSkipWords(words: string): boolean {
+  return /^(?:skip|skip for now|skip this step|not now|maybe later)$/.test(words);
+}
+
+/** A quick look at a control's words as shown, before the slower reading of them. */
+export function mayBeAboutSigningIn(shownWords: string): boolean {
+  return /guest|visitor|account|sign|log|regist|skip|not now|later|join|member|continue/i.test(
+    shownWords,
+  );
+}
 
 /** Words on a control that signs you in or makes an account. */
 export const SIGN_IN_PHRASES: readonly string[] = [
@@ -120,11 +101,8 @@ export const PROTECTED_BOX_PHRASES: readonly string[] = [
   "terms",
   "privacy policy",
   "conditions",
-  "i agree",
-  "i accept",
   "i have read",
   "i've read",
-  "i confirm",
   "years old",
   "years of age",
   "18+",
@@ -137,7 +115,25 @@ export const PROTECTED_BOX_PHRASES: readonly string[] = [
   "signature",
   "insurance",
   "protection",
+  "a copy",
+  "receipt",
+  "confirmation",
+  "my order",
+  "order updates",
+  "order status",
+  "delivery",
+  "shipping updates",
+  "tracking",
+  "reminder",
+  "reminders",
+  "security",
 ];
+
+/** Words that agree to something, protected unless what they agree to is being sent messages. */
+export const AGREEMENT_PHRASES: readonly string[] = ["i agree", "i accept", "i confirm", "consent"];
+
+/** "I agree to receive marketing emails": a sign-up, though it says "I agree". */
+export const WANTS_MESSAGES_PATTERN = /\bto (?:receive|receiving|get|be sent|be contacted)\b/;
 
 /** The personal fields Guest Pass tags when a store doesn't require them. */
 export type PersonalFieldKind = "phone" | "birthday" | "gender" | "title" | "heard";
@@ -191,7 +187,7 @@ export function normalizeWords(text: string): string {
   return text
     .toLowerCase()
     .replace(/[\u2018\u2019\u02bc]/g, "'")
-    .replace(/[\u2192\u203a\u00bb>›→]+/g, " ")
+    .replace(/[\u2192\u203a\u00bb>]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -199,11 +195,14 @@ export function normalizeWords(text: string): string {
 /** Whether normalized text contains any phrase of a list, at word boundaries. */
 export function containsPhrase(normalizedText: string, phrases: readonly string[]): boolean {
   return phrases.some((phrase) => {
-    const start = normalizedText.indexOf(phrase);
-    if (start < 0) return false;
-    const before = normalizedText[start - 1];
-    const after = normalizedText[start + phrase.length];
-    return !isWordCharacter(before) && !isWordCharacter(after);
+    let start = normalizedText.indexOf(phrase);
+    while (start >= 0) {
+      const before = normalizedText[start - 1];
+      const after = normalizedText[start + phrase.length];
+      if (!isWordCharacter(before) && !isWordCharacter(after)) return true;
+      start = normalizedText.indexOf(phrase, start + 1);
+    }
+    return false;
   });
 }
 

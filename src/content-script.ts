@@ -14,12 +14,13 @@
  * you type, keeps nothing about the page, and sends nothing anywhere.
  */
 import {
-  OWN_ELEMENT_ATTRIBUTE,
+  boxWords,
   readSignInWall,
+  readSignUpBoxes,
   readSkippableFields,
-  readTickedSignUpBoxes,
   type SkippableField,
 } from "./checkout-page.ts";
+import { OWN_ELEMENT_ATTRIBUTE } from "./page-layout.ts";
 import {
   makeGuestCard,
   makeOptionalTag,
@@ -34,6 +35,12 @@ import { mostPrivate, PROVIDER_NAMES, readConsentAddress, sharingFor } from "./s
 
 /** How long the page must be still before it is read again. */
 const SETTLE_MILLISECONDS = 250;
+
+/** A page that never stays still is read again after this long anyway. */
+const LONGEST_WAIT_MILLISECONDS = 1500;
+
+/** After a read, wait at least this many times as long as it took, so a heavy page stays quick. */
+const REST_FACTOR = 40;
 
 /** The flag that keeps a second copy of the script (from "Check this page") from running. */
 const LOADED_FLAG = "__guestPassLoaded";
@@ -68,15 +75,28 @@ function isCheckoutPage(guestControl: HTMLElement | null): boolean {
   return /check ?out|order|buy|pay|shop/.test(words);
 }
 
-/** Boxes already seen, so a box is only ever unticked the first time Guest Pass sees it. */
-const seenBoxes = new WeakSet<HTMLInputElement>();
+/**
+ * Boxes already seen, by name and words, so a box is only ever unticked the first time Guest Pass
+ * sees it. Kept by name because a checkout often draws its boxes afresh, which would otherwise undo
+ * the shopper's own tick.
+ */
+const seenBoxes = new Set<string>();
 
-/** Boxes the shopper clicked themselves, which Guest Pass never touches. */
-const boxesTouchedByShopper = new WeakSet<HTMLInputElement>();
+/** What a box is known by when the page draws it again. */
+function boxKey(box: HTMLInputElement): string {
+  return `${box.name || box.id} ${boxWords(box)}`;
+}
 
 let settings: Settings | null = null;
 let report: PageReport = EMPTY_REPORT;
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** When the oldest change not yet read happened, and the soonest the page may be read again. */
+let changedAt: number | null = null;
+let restUntil = 0;
+
+/** The page's path at the last read, to notice an app moving to another page without loading. */
+let lastPath = location.pathname;
 
 /** Press the store's guest control as the shopper would. */
 function pressGuestControl(guestControl: HTMLElement): void {
@@ -255,23 +275,27 @@ function setBoxTicked(box: HTMLInputElement, ticked: boolean): boolean {
 function noteAnchorOf(box: HTMLInputElement): Element {
   const wrappingLabel = box.closest("label");
   if (wrappingLabel) return wrappingLabel;
-  const forLabel = box.id ? document.querySelector(`label[for="${CSS.escape(box.id)}"]`) : null;
+  const forLabel = box.labels?.[0];
   if (forLabel && box.parentElement?.contains(forLabel)) return box.parentElement;
   return forLabel ?? box;
 }
 
 /** Untick the sign-up boxes Guest Pass sees for the first time, ticked by the store. */
 function untickNewSignUpBoxes(): void {
-  for (const box of readTickedSignUpBoxes(document)) {
-    if (seenBoxes.has(box) || boxesTouchedByShopper.has(box)) continue;
-    seenBoxes.add(box);
-    if (!setBoxTicked(box, false)) continue;
+  for (const box of readSignUpBoxes(document)) {
+    const key = boxKey(box);
+    if (seenBoxes.has(key)) continue;
+    seenBoxes.add(key);
+    if (!box.checked || !setBoxTicked(box, false)) continue;
     const entry: UntickedBox = {
       box,
       note: makeUntickNote(document, {
         onUndo: () => {
           const ticked = setBoxTicked(box, true);
-          if (ticked) drawn.untickedBoxes = drawn.untickedBoxes.filter((other) => other !== entry);
+          if (ticked) {
+            drawn.untickedBoxes = drawn.untickedBoxes.filter((other) => other !== entry);
+            box.focus();
+          }
           scheduleRead();
           return ticked;
         },
@@ -280,9 +304,22 @@ function untickNewSignUpBoxes(): void {
     noteAnchorOf(box).after(entry.note);
     drawn.untickedBoxes.push(entry);
   }
-  for (const box of document.querySelectorAll<HTMLInputElement>(`input[type="checkbox"]`)) {
-    seenBoxes.add(box);
-  }
+}
+
+/** Take away the note of a box the page has since removed or drawn afresh. */
+function dropNotesOfGoneBoxes(): void {
+  for (const { box, note } of drawn.untickedBoxes) if (!box.isConnected) note.remove();
+  drawn.untickedBoxes = drawn.untickedBoxes.filter(({ box }) => box.isConnected);
+}
+
+/** Leave a box alone once the shopper has clicked it: it is their choice now, with no note. */
+function leaveBoxToShopper(box: HTMLInputElement): void {
+  seenBoxes.add(boxKey(box));
+  const entry = drawn.untickedBoxes.find((unticked) => unticked.box === box);
+  if (!entry) return;
+  entry.note.remove();
+  drawn.untickedBoxes = drawn.untickedBoxes.filter((other) => other !== entry);
+  scheduleRead();
 }
 
 /** Take away everything Guest Pass drew, and tick again the boxes it unticked. */
@@ -293,7 +330,7 @@ function undoEverything(): void {
   for (const tag of drawn.tags.values()) tag.remove();
   drawn.tags.clear();
   for (const { box, note } of drawn.untickedBoxes) {
-    if (box.isConnected && !box.checked) setBoxTicked(box, true);
+    if (box.isConnected) setBoxTicked(box, true);
     note.remove();
   }
   drawn.untickedBoxes = [];
@@ -302,6 +339,42 @@ function undoEverything(): void {
 /** Read the page and update what is drawn, then tell the service worker. */
 function readPage(): void {
   if (!settings) return;
+  clearTimeout(settleTimer);
+  changedAt = null;
+  if (!isStillInstalled()) {
+    leavePage();
+    return;
+  }
+  const startedAt = performance.now();
+  drawAll(settings);
+  const endedAt = performance.now();
+  restUntil = endedAt + (endedAt - startedAt) * REST_FACTOR;
+}
+
+/** Whether this copy of the script still has its extension: not after an update or removal. */
+function isStillInstalled(): boolean {
+  return Boolean(chrome.runtime?.id);
+}
+
+/** Stop watching and take down what is drawn, when the extension was updated or removed. */
+function leavePage(): void {
+  pageWatcher.disconnect();
+  removeGuestCard();
+  removeSignInPanel();
+  removeSecondLook();
+  updateOptionalTags([]);
+  for (const { note } of drawn.untickedBoxes) note.remove();
+  drawn.untickedBoxes = [];
+}
+
+/** Read the page, draw what it calls for and say what was done. */
+function drawAll(settings: Settings): void {
+  if (location.pathname !== lastPath) {
+    lastPath = location.pathname;
+    drawn.cardHidden = false;
+    drawn.panelHidden = false;
+    drawn.barHidden = false;
+  }
   if (!isOnForSite(settings, location.hostname)) {
     undoEverything();
     publish({ ...EMPTY_REPORT, isOff: true });
@@ -310,15 +383,14 @@ function readPage(): void {
   const secondLookFor = updateSecondLook(settings.showSignInScope);
   const { wall, onCheckout } = updateGuestCard();
   const signIn = updateSignInPanel(settings.showSignInScope && secondLookFor === null);
-  const fields = readSkippableFields(document);
-  if (settings.tagFields) updateOptionalTags(fields);
-  else updateOptionalTags([]);
+  const fields = settings.tagFields ? readSkippableFields(document) : [];
+  updateOptionalTags(fields);
   if (settings.untickBoxes) untickNewSignUpBoxes();
-  drawn.untickedBoxes = drawn.untickedBoxes.filter(({ box }) => box.isConnected);
+  dropNotesOfGoneBoxes();
   publish({
     isOff: false,
     wall,
-    skippableFields: settings.tagFields ? fields.length : 0,
+    skippableFields: fields.length,
     untickedBoxes: drawn.untickedBoxes.length,
     onCheckout,
     signInButtons: signIn.count,
@@ -337,10 +409,16 @@ function publish(next: PageReport): void {
   }
 }
 
-/** Read the page again once it has been still for a moment. */
+/**
+ * Read the page again once it has been still for a moment, or, on a page that never is, after the
+ * longest wait; never sooner than the rest a heavy read earns.
+ */
 function scheduleRead(): void {
+  const now = performance.now();
+  changedAt ??= now;
+  const settledAt = Math.min(now + SETTLE_MILLISECONDS, changedAt + LONGEST_WAIT_MILLISECONDS);
   clearTimeout(settleTimer);
-  settleTimer = setTimeout(readPage, SETTLE_MILLISECONDS);
+  settleTimer = setTimeout(readPage, Math.max(settledAt, restUntil) - now);
 }
 
 /** Whether a change to the page is only Guest Pass's own drawing. */
@@ -352,18 +430,30 @@ function isOwnChange(record: MutationRecord): boolean {
   );
 }
 
+/** Watches the page for changes that aren't Guest Pass's own. */
+const pageWatcher = new MutationObserver((records) => {
+  if (!records.every(isOwnChange)) scheduleRead();
+});
+
 /** Load the settings and start. */
 async function start(): Promise<void> {
   settings = settingsFrom((await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]);
   readPage();
-  new MutationObserver((records) => {
-    if (records.every(isOwnChange)) return;
-    scheduleRead();
-  }).observe(document.documentElement, {
+  pageWatcher.observe(document.documentElement, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["hidden", "style", "class", "aria-hidden", "disabled"],
+    attributeFilter: [
+      "hidden",
+      "style",
+      "class",
+      "aria-hidden",
+      "disabled",
+      "open",
+      "required",
+      "aria-required",
+      "aria-invalid",
+    ],
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !(SETTINGS_KEY in changes)) return;
@@ -372,9 +462,11 @@ async function start(): Promise<void> {
   });
 }
 
-const flaggedWindow = window as unknown as Record<string, boolean>;
-if (!flaggedWindow[LOADED_FLAG]) {
-  flaggedWindow[LOADED_FLAG] = true;
+/** The flag asks the copy that set it whether it still works: an update leaves a dead one behind. */
+const flaggedWindow = window as unknown as Record<string, (() => boolean) | undefined>;
+if (!flaggedWindow[LOADED_FLAG]?.()) {
+  flaggedWindow[LOADED_FLAG] = isStillInstalled;
+  for (const leftover of document.querySelectorAll(`[${OWN_ELEMENT_ATTRIBUTE}]`)) leftover.remove();
   document.addEventListener(
     "click",
     (event) => {
@@ -387,8 +479,7 @@ if (!flaggedWindow[LOADED_FLAG]) {
             ? target.control
             : null;
       if (box instanceof HTMLInputElement && box.type === "checkbox") {
-        boxesTouchedByShopper.add(box);
-        seenBoxes.add(box);
+        leaveBoxToShopper(box);
       }
     },
     true,

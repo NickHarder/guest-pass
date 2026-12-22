@@ -19,16 +19,19 @@ quiet change to the page, made in your browser. Its colour is olive `#4e5d12`, w
   quiet.
 - **What sign-in shares.** Above a row of "Sign in with…" buttons (Google, Apple, Facebook,
   Microsoft, GitHub, LinkedIn, X), a panel: what each shares, read from the scopes in the button's
-  link when it is a plain link, else the provider's basic set marked "at least". Anything beyond
-  the basic profile is in bold; the one that clearly shares the least is marked. On the provider's
+  link when it is a plain link, else the provider's basic set marked "at least" (Apple, which can
+  only share a name and an email address, "at most"). Anything beyond the basic profile is in bold;
+  the one that clearly shares the least is marked, never one known only as "at least". On the provider's
   own sign-in page, a bar across the top says what the site is asking for (`src/sign-in-scope.ts`).
 - **Fields you can skip.** An **Optional** tag beside phone, birthday, gender, title and "how did
   you hear about us" fields that the store says are optional, or that a form marking its required
-  fields leaves unmarked. When it can't tell, it says nothing.
+  fields leaves unmarked. A star drawn by the store's styles, a "required" class or an error on the
+  field counts as required. When it can't tell, it says nothing.
 - **Sign-up boxes unticked.** Boxes the store ticked that create an account, save your details or
   sign you up for email or texts, unticked when Guest Pass first sees them, with "Unticked by Guest
-  Pass." and **Undo** under each. Terms, billing-address and age boxes are never touched, nor any
-  box you clicked yourself.
+  Pass." and **Undo** under each. Only on a form that signs you up or checks you out, never a
+  search filter or a settings page. Terms, billing-address and age boxes are never touched, nor any
+  box you clicked yourself, even when the store draws it afresh.
 - **The popup.** A main switch, a switch for this site, one line about this page ("3 sign-in buttons
   explained: Apple shares the least."), **Check this page** for pages it hasn't read, and switches
   for the sign-in panel, the tags and the unticking.
@@ -62,6 +65,7 @@ node tools/make-icons.ts   # redraw the PNG icons from src/icons/*.svg
 | `src/checkout-page.ts` | Reads a page: the sign-in wall and its guest option, the fields a store doesn't require, the ticked sign-up boxes. |
 | `src/sign-in-scope.ts` | What each provider's sign-in shares, scopes in plain words, and reading a provider's sign-in address. |
 | `src/sign-in-buttons.ts` | Finds the "Sign in with…" buttons on a page. |
+| `src/page-layout.ts` | What is on screen, which part of the page it is in, and where a full-width piece fits. |
 | `src/page-view.ts` | Draws the card, the sign-in panel, the second-look bar, the tag and the untick note, each in a closed shadow root. |
 | `src/content-script.ts` | Reads, draws, unticks, watches the page for changes and answers the popup. |
 | `src/report.ts` | What it did on a page, the popup's line about it and the toolbar badge. |

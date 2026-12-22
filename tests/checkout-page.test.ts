@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
 import {
   isSignUpBox,
   readSignInWall,
+  readSignUpBoxes,
   readSkippableFields,
-  readTickedSignUpBoxes,
 } from "../src/checkout-page.ts";
 
 /** Put a made-up page from `tests/pages/` into the test's document. */
@@ -22,6 +22,22 @@ function loadPage(fileName: string): Document {
   document.documentElement.innerHTML = html.replace(/^<!doctype html>\s*/i, "");
   return document;
 }
+
+/** The ids of the ticked sign-up boxes on a page. */
+function tickedSignUpBoxIds(page: Document): string[] {
+  return readSignUpBoxes(page)
+    .filter((box) => box.checked)
+    .map((box) => box.id);
+}
+
+/** Put a piece of a made-up page into the test's document. */
+function loadMain(html: string): Document {
+  document.documentElement.innerHTML = `<body><main>${html}</main></body>`;
+  return document;
+}
+
+/** A sign-in form, for walls that need one. */
+const SIGN_IN_FORM = `<form id="login"><input type="email"><input id="pw" type="password"><button>Sign in</button></form>`;
 
 describe("readSignInWall", () => {
   it("finds a guest link hidden under the sign-in form and the create-account button", () => {
@@ -73,6 +89,66 @@ describe("readSignInWall", () => {
     expect(readSignInWall(loadPage("shopify-checkout.html")).kind).toBe("none");
   });
 
+  it("knows the many ways a site words its guest option", () => {
+    for (const words of [
+      "Check out now as a guest",
+      "Checkout without registering",
+      "Continue without creating an account",
+      "Order without an account",
+      "No thanks, continue as guest",
+      "Sign in as guest",
+      "Skip login",
+    ]) {
+      const reading = readSignInWall(
+        loadMain(`${SIGN_IN_FORM}<button id="guest">${words}</button>`),
+      );
+      expect(reading.kind, words).toBe("wall");
+    }
+  });
+
+  it("doesn't take help pages, order lookups or Guest Posts for a guest option", () => {
+    for (const words of [
+      "How do I check out as a guest?",
+      "Track a guest checkout order",
+      "About guest checkout",
+      "Guest",
+      "Guest posts",
+    ]) {
+      const reading = readSignInWall(loadMain(`${SIGN_IN_FORM}<a href="/help">${words}</a>`));
+      expect(reading.kind, words).toBe("wall-without-guest");
+    }
+  });
+
+  it("takes Skip for now as a way past a sign-in, not past a newsletter or a tour", () => {
+    const skip = `<button id="skip">Skip for now</button>`;
+    expect(readSignInWall(loadMain(`${SIGN_IN_FORM}${skip}`)).kind).toBe("wall");
+    expect(readSignInWall(loadMain(`<button>Sign up for tips</button>${skip}`)).kind).toBe("none");
+  });
+
+  it("doesn't pair a guest option on the page with a sign-in in an overlay", () => {
+    const page = loadMain(
+      `<div role="dialog">${SIGN_IN_FORM}</div><button>Continue as guest</button>`,
+    );
+    expect(readSignInWall(page).kind).toBe("none");
+  });
+
+  it("reads a sign-in overlay kept inside the page's header", () => {
+    document.documentElement.innerHTML = `<body><header><a href="/login">Log in</a>
+      <div role="dialog">${SIGN_IN_FORM}<button id="guest">Continue as guest</button></div></header></body>`;
+    const reading = readSignInWall(document);
+    if (reading.kind !== "wall") throw new Error("expected a wall");
+    expect(reading.firstSignInOption.id).toBe("pw");
+  });
+
+  it("puts the card above a row of columns, not inside it", () => {
+    const page = loadMain(
+      `<div id="columns" style="display:flex"><div>${SIGN_IN_FORM}</div><div><button>Continue as guest</button></div></div>`,
+    );
+    const reading = readSignInWall(page);
+    if (reading.kind !== "wall") throw new Error("expected a wall");
+    expect(reading.cardAnchor.id).toBe("columns");
+  });
+
   it("ignores a guest option that is hidden", () => {
     const page = loadPage("retailer-sign-in.html");
     page.getElementById("guest")?.closest("p")?.setAttribute("hidden", "");
@@ -112,16 +188,90 @@ describe("readSkippableFields", () => {
   });
 });
 
+describe("fields that are required without saying so in markup", () => {
+  /** A form that marks two fields required, then the row under test. */
+  const formWith = (row: string, before = "") =>
+    loadMain(`<form>${before}<p><label for="a">Name *</label><input id="a"></p>
+      <p><label for="b">Address *</label><input id="b"></p>${row}</form>`);
+  /** The ids tagged in such a form. */
+  const taggedIn = (row: string, before = "") =>
+    readSkippableFields(formWith(row, before)).map((field) => field.field.id);
+
+  it("tags a plain unmarked phone field, the case the others are compared with", () => {
+    expect(taggedIn(`<p><label for="p">Phone</label><input id="p"></p>`)).toEqual(["p"]);
+  });
+
+  it("says nothing when a class, a star beside the label or an error says required", () => {
+    for (const row of [
+      `<p class="form-row validate-required"><label for="p">Phone</label><input id="p"></p>`,
+      `<p><label for="p" class="required">Phone</label><input id="p"></p>`,
+      `<p><label for="p">Phone</label><span>*</span><input id="p"></p>`,
+      `<p><label for="p">Phone</label><input id="p" aria-invalid="true"></p>`,
+      `<p><label for="p">Phone</label><input id="p" aria-describedby="e"><i id="e">Phone is required</i></p>`,
+    ]) {
+      expect(taggedIn(row), row).toEqual([]);
+    }
+  });
+
+  it("says nothing when the form says all fields are required", () => {
+    const row = `<p><label for="p">Phone</label><input id="p"></p>`;
+    expect(taggedIn(row, "<p>All fields are required.</p>")).toEqual([]);
+  });
+
+  it("leaves alone a sign-in name, a dialling code, and a title that is a headline", () => {
+    for (const row of [
+      `<p><label for="p">Email or mobile number</label><input id="p"></p>`,
+      `<p><label for="p">Country code</label><select id="p" name="phone_code"></select></p>`,
+      `<p><label for="p">Title</label><input id="p"></p>`,
+    ]) {
+      expect(taggedIn(row), row).toEqual([]);
+    }
+    expect(taggedIn(`<p><label for="p">Title</label><select id="p"></select></p>`)).toEqual(["p"]);
+  });
+
+  it("believes the required attribute over the word optional", () => {
+    expect(
+      taggedIn(`<p><label for="p">Phone (optional)</label><input id="p" required></p>`),
+    ).toEqual([]);
+  });
+});
+
 describe("sign-up boxes", () => {
+  it("leaves alone a search filter, a settings page and a contact form's copy", () => {
+    const offers = `<label><input type="checkbox" id="x" checked> Special offers</label>`;
+    expect(tickedSignUpBoxIds(loadMain(`<form>${offers}</form>`))).toEqual([]);
+    expect(
+      tickedSignUpBoxIds(
+        loadMain(`<form><input type="email">${offers}<button>Save changes</button></form>`),
+      ),
+    ).toEqual([]);
+    for (const words of ["Send me a copy of this message", "Text me delivery updates"]) {
+      expect(
+        tickedSignUpBoxIds(
+          loadMain(
+            `<form><input type="email"><label><input type="checkbox" checked> ${words}</label></form>`,
+          ),
+        ),
+        words,
+      ).toEqual([]);
+    }
+  });
+
+  it("finds a box that agrees to receive marketing, and leaves one that agrees to terms", () => {
+    const boxes = `<label><input type="checkbox" id="yes" checked> I agree to receive marketing emails</label>
+      <label><input type="checkbox" id="no" checked> I agree to the terms and to receive offers</label>`;
+    expect(tickedSignUpBoxIds(loadMain(`<form><input type="email">${boxes}</form>`))).toEqual([
+      "yes",
+    ]);
+  });
+
   it("finds the ticked email, text, save-details and create-account boxes", () => {
-    expect(readTickedSignUpBoxes(loadPage("shopify-checkout.html")).map((box) => box.id)).toEqual([
+    expect(tickedSignUpBoxIds(loadPage("shopify-checkout.html"))).toEqual([
       "marketing",
       "sms",
       "save",
     ]);
-    expect(readTickedSignUpBoxes(loadPage("woo-checkout.html")).map((box) => box.id)).toEqual([
-      "createaccount",
-    ]);
+    expect(tickedSignUpBoxIds(loadPage("woo-checkout.html"))).toEqual(["createaccount"]);
   });
 
   it("leaves billing-address and terms boxes alone, even when they mention offers", () => {
@@ -138,6 +288,6 @@ describe("sign-up boxes", () => {
     for (const box of page.querySelectorAll<HTMLInputElement>(`input[type="checkbox"]`)) {
       box.checked = false;
     }
-    expect(readTickedSignUpBoxes(page)).toEqual([]);
+    expect(tickedSignUpBoxIds(page)).toEqual([]);
   });
 });

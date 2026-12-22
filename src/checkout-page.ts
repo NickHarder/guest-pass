@@ -5,18 +5,29 @@
  * store's layout.
  */
 import {
+  anchorWithRoom,
+  childHolding,
+  comesBefore,
+  commonAncestor,
+  dialogOf,
+  isHidden,
+  isInPageChrome,
+  isOwnElement,
+} from "./page-layout.ts";
+import {
+  AGREEMENT_PHRASES,
   containsPhrase,
-  GUEST_PHRASES,
+  isGuestWords,
+  isSkipWords,
+  mayBeAboutSigningIn,
   normalizeWords,
   PERSONAL_FIELD_SIGNS,
   type PersonalFieldKind,
   PROTECTED_BOX_PHRASES,
   SIGN_IN_PHRASES,
   SIGN_UP_BOX_PHRASES,
+  WANTS_MESSAGES_PATTERN,
 } from "./words.ts";
-
-/** The attribute on every element Guest Pass adds, so its own work is never read as the page's. */
-export const OWN_ELEMENT_ATTRIBUTE = "data-guest-pass";
 
 /** Longer than this, a control's text is a paragraph, not a button's words. */
 const CONTROL_TEXT_MAX_CHARACTERS = 80;
@@ -51,32 +62,6 @@ export interface SkippableField {
   readonly storeSaysOptionalVisibly: boolean;
 }
 
-/** Whether an element, or one of its ancestors, is hidden from the shopper. */
-export function isHidden(element: Element): boolean {
-  if (element.closest(`[hidden], [aria-hidden="true"], [inert]`)) return true;
-  if (element instanceof HTMLInputElement && element.type === "hidden") return true;
-  const view = element.ownerDocument.defaultView;
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    const style = view?.getComputedStyle(node);
-    if (style && (style.display === "none" || style.visibility === "hidden")) return true;
-  }
-  return false;
-}
-
-/** Whether an element is Guest Pass's own, or inside it. */
-export function isOwnElement(element: Element): boolean {
-  return element.closest(`[${OWN_ELEMENT_ATTRIBUTE}]`) !== null;
-}
-
-/** Whether an element is in the page's header, navigation or footer, where sign-in links live on every page. */
-export function isInPageChrome(element: Element): boolean {
-  return (
-    element.closest(
-      `header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]`,
-    ) !== null
-  );
-}
-
 /** The words a control shows or is named by. */
 export function controlWords(control: Element): string {
   if (control instanceof HTMLInputElement) {
@@ -86,91 +71,80 @@ export function controlWords(control: Element): string {
   return control.getAttribute("aria-label") || control.textContent || "";
 }
 
+/** Everything a shopper can press. */
+const PRESSABLE_SELECTOR = [
+  "button",
+  "a[href]",
+  `[role="button"]`,
+  `[role="link"]`,
+  `[role="radio"]`,
+  `[role="tab"]`,
+  `input[type="submit"]`,
+  `input[type="button"]`,
+  `input[type="radio"]`,
+].join(", ");
+
+/** What a control on a sign-in wall is for. */
+type ControlPurpose = "guest" | "skip" | "sign-in";
+
+/** What a control is for, by its words, or null when it is about something else. */
+function controlPurpose(control: Element): ControlPurpose | null {
+  const shown = controlWords(control);
+  if (!mayBeAboutSigningIn(shown)) return null;
+  const words = normalizeWords(shown);
+  if (words.length > CONTROL_TEXT_MAX_CHARACTERS) return null;
+  if (isGuestWords(words)) return "guest";
+  if (/^(?:as )?(?:a )?guest$/.test(words)) {
+    return control.matches(`input[type="radio"], [role="radio"], [role="tab"]`) ? "guest" : null;
+  }
+  if (isSkipWords(words)) return "skip";
+  return containsPhrase(words, SIGN_IN_PHRASES) ? "sign-in" : null;
+}
+
+/** Whether a control signs you in with another provider ("Continue with Google"). */
+function isProviderSignIn(control: Element): boolean {
+  return / with /.test(normalizeWords(controlWords(control)));
+}
+
 /**
- * Every visible control on the page that a shopper can press and whose words match one of the
- * phrase lists, Guest Pass's own left out. Words are checked before anything is measured, so a long
- * page costs little.
+ * Read whether the page is a sign-in wall and where its guest option is. Words are checked before
+ * anything is measured, so a long page costs little.
  */
-function pressableControls(
-  root: ParentNode,
-  phraseLists: readonly (readonly string[])[],
-): HTMLElement[] {
-  const selector = [
-    "button",
-    "a[href]",
-    `[role="button"]`,
-    `[role="link"]`,
-    `[role="radio"]`,
-    `[role="tab"]`,
-    `input[type="submit"]`,
-    `input[type="button"]`,
-    `input[type="radio"]`,
-  ].join(", ");
-  return [...root.querySelectorAll<HTMLElement>(selector)].filter(
-    (control) =>
-      phraseLists.some((phrases) => controlMatches(control, phrases)) &&
-      !isOwnElement(control) &&
-      !isHidden(control),
-  );
-}
-
-/** Whether a control's words are short enough to be a button's, and match a phrase list. */
-function controlMatches(control: Element, phrases: readonly string[]): boolean {
-  const words = normalizeWords(controlWords(control));
-  return (
-    words.length > 0 &&
-    words.length <= CONTROL_TEXT_MAX_CHARACTERS &&
-    containsPhrase(words, phrases)
-  );
-}
-
-/** Whether `first` comes before `second` in the page. */
-function comesBefore(first: Node, second: Node): boolean {
-  return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-}
-
-/** The nearest element that holds both. */
-function commonAncestor(first: Element, second: Element): Element {
-  let ancestor: Element | null = first;
-  while (ancestor && !ancestor.contains(second)) ancestor = ancestor.parentElement;
-  return ancestor ?? first.ownerDocument.body;
-}
-
-/** The child of `ancestor` that holds `descendant` (or is it). */
-function childHolding(ancestor: Element, descendant: Element): HTMLElement {
-  let node: Element = descendant;
-  while (node.parentElement && node.parentElement !== ancestor) node = node.parentElement;
-  return node as HTMLElement;
-}
-
-/** Read whether the page is a sign-in wall and where its guest option is. */
 export function readSignInWall(root: Document): WallReading {
-  const controls = pressableControls(root, [SIGN_IN_PHRASES, GUEST_PHRASES]);
+  const guestControls: HTMLElement[] = [];
+  const skipControls: HTMLElement[] = [];
+  const signInControls: HTMLElement[] = [];
+  for (const control of root.querySelectorAll<HTMLElement>(PRESSABLE_SELECTOR)) {
+    const purpose = controlPurpose(control);
+    if (!purpose || isOwnElement(control) || isInPageChrome(control) || isHidden(control)) continue;
+    if (purpose === "guest") guestControls.push(control);
+    else if (purpose === "skip") skipControls.push(control);
+    else signInControls.push(control);
+  }
   const passwordFields = [
     ...root.querySelectorAll<HTMLInputElement>(`input[type="password"]`),
   ].filter((field) => !isHidden(field) && !isOwnElement(field));
-  const signInControls = controls.filter(
-    (control) =>
-      !isInPageChrome(control) &&
-      controlMatches(control, SIGN_IN_PHRASES) &&
-      !controlMatches(control, GUEST_PHRASES),
-  );
-  const signInOptions: HTMLElement[] = [...passwordFields, ...signInControls].sort((a, b) =>
-    comesBefore(a, b) ? -1 : 1,
-  );
-  const firstSignInOption = signInOptions[0];
-  if (!firstSignInOption) return { kind: "none" };
+  if (passwordFields.length + signInControls.length === 0) return { kind: "none" };
 
-  const guestControl = controls.find(
-    (control) => !isInPageChrome(control) && controlMatches(control, GUEST_PHRASES),
-  );
+  // "Skip for now" ends many things that aren't a sign-in, so it needs a password or a provider.
+  const isSurelySignIn = passwordFields.length > 0 || signInControls.some(isProviderSignIn);
+  const guestControl = guestControls[0] ?? (isSurelySignIn ? skipControls[0] : undefined);
   if (!guestControl) {
     return passwordFields.length > 0 ? { kind: "wall-without-guest" } : { kind: "none" };
   }
-  const guestAlreadyFirst = comesBefore(guestControl, firstSignInOption);
+  const guestDialog = dialogOf(guestControl);
+  const [firstSignInOption] = [...passwordFields, ...signInControls]
+    .filter((option) => dialogOf(option) === guestDialog)
+    .sort((a, b) => (comesBefore(a, b) ? -1 : 1));
+  if (!firstSignInOption) return { kind: "none" };
   const sharedAncestor = commonAncestor(guestControl, firstSignInOption);
-  const cardAnchor = childHolding(sharedAncestor, firstSignInOption);
-  return { kind: "wall", guestControl, firstSignInOption, guestAlreadyFirst, cardAnchor };
+  return {
+    kind: "wall",
+    guestControl,
+    firstSignInOption,
+    guestAlreadyFirst: comesBefore(guestControl, firstSignInOption),
+    cardAnchor: anchorWithRoom(childHolding(sharedAncestor, firstSignInOption)),
+  };
 }
 
 /** The visible text that labels a field: its `<label>`, `aria-labelledby`, `aria-label`, then placeholder. */
@@ -195,13 +169,8 @@ export function fieldLabelElement(field: Element): HTMLElement | null {
     const element = first ? document.getElementById(first) : null;
     if (element) return element;
   }
-  if (field.id) {
-    const forLabel = document.querySelector<HTMLLabelElement>(
-      `label[for="${CSS.escape(field.id)}"]`,
-    );
-    if (forLabel) return forLabel;
-  }
-  return field.closest("label");
+  const labels = (field as HTMLInputElement).labels;
+  return labels?.[0] ?? field.closest("label");
 }
 
 /** Which personal field a field is, if any. */
@@ -209,19 +178,23 @@ export function personalFieldKind(field: Element): PersonalFieldKind | null {
   const autocompleteTokens = (field.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
   const nameOrId = `${field.getAttribute("name") ?? ""} ${field.id}`;
   const label = fieldLabelText(field);
-  for (const [kind, signs] of Object.entries(PERSONAL_FIELD_SIGNS) as [
+  // "Email or mobile number" is how you sign in, and a dialling code goes with its phone number.
+  if (/e-?mail|user ?name|country|dial/i.test(label)) return null;
+  if (/country|dial|prefix$|phone_?code/i.test(nameOrId.trim())) return null;
+  const kinds = Object.entries(PERSONAL_FIELD_SIGNS) as [
     PersonalFieldKind,
     (typeof PERSONAL_FIELD_SIGNS)[PersonalFieldKind],
-  ][]) {
-    if (signs.autocomplete.some((token) => autocompleteTokens.includes(token))) return kind;
-  }
-  for (const [kind, signs] of Object.entries(PERSONAL_FIELD_SIGNS) as [
-    PersonalFieldKind,
-    (typeof PERSONAL_FIELD_SIGNS)[PersonalFieldKind],
-  ][]) {
-    if (signs.label.test(label) || signs.nameOrId.test(nameOrId)) return kind;
-  }
-  return null;
+  ][];
+  const byAutocomplete = kinds.find(([, signs]) =>
+    signs.autocomplete.some((token) => autocompleteTokens.includes(token)),
+  );
+  if (byAutocomplete) return byAutocomplete[0];
+  const byWords = kinds.find(
+    ([, signs]) => signs.label.test(label) || signs.nameOrId.test(nameOrId),
+  );
+  // "Title" is Mr or Ms only as a list to pick from; as a text box it is a headline or a job.
+  if (byWords?.[0] === "title" && !(field instanceof HTMLSelectElement)) return null;
+  return byWords?.[0] ?? null;
 }
 
 /** The words around a field that may say it is required or optional. */
@@ -233,7 +206,7 @@ function fieldMarkingText(field: Element): string {
   return `${fieldLabelText(field)} ${field.getAttribute("placeholder") ?? ""} ${describedBy}`;
 }
 
-/** Whether the store marks a field as required. */
+/** Whether the store's markup or label marks a field as required. */
 export function storeSaysRequired(field: Element): boolean {
   if (field.hasAttribute("required")) return true;
   if (field.getAttribute("aria-required") === "true") return true;
@@ -241,56 +214,108 @@ export function storeSaysRequired(field: Element): boolean {
   return /\*|\brequired\b/i.test(label) && !/\boptional\b/i.test(label);
 }
 
+/** A class name that marks a field's label or row as required. */
+const REQUIRED_CLASS = /(^|\s)(?:[\w-]*[_-])?(?:required|mandatory)(?=\s|$)/i;
+const NOT_REQUIRED_CLASS = /(?:not|non|un)[_-]?(?:required|mandatory)/i;
+
+/** How far up from a field its own row can be. */
+const FIELD_ROW_LEVELS = 3;
+
+/**
+ * Whether anything around one field hints that it is required, where its markup doesn't say so: a
+ * star drawn by the store's styles or put beside the label, a class name, or an error on it.
+ */
+function mayBeRequired(field: Element): boolean {
+  if (field.getAttribute("aria-invalid") === "true") return true;
+  if (/\brequired\b/i.test(fieldMarkingText(field))) return true;
+  const label = fieldLabelElement(field);
+  const view = field.ownerDocument.defaultView;
+  const marked: Element[] = label ? [label, ...label.children] : [];
+  let row: Element | null = field.parentElement;
+  for (let level = 0; row && level < FIELD_ROW_LEVELS; level += 1, row = row.parentElement) {
+    if (row.querySelectorAll("input:not([type=hidden]), select, textarea").length > 1) break;
+    marked.push(row);
+    if (/\*/.test(row.textContent ?? "")) return true;
+  }
+  return marked.some((element) => {
+    const classes = element.getAttribute("class") ?? "";
+    if (REQUIRED_CLASS.test(classes) && !NOT_REQUIRED_CLASS.test(classes)) return true;
+    return ["::before", "::after"].some((part) =>
+      view?.getComputedStyle(element, part).content.includes("*"),
+    );
+  });
+}
+
 /** Whether the store says a field is optional. */
 export function storeSaysOptional(field: Element): boolean {
   return /\boptional\b/i.test(fieldMarkingText(field));
 }
 
-/** Every field a shopper fills in, in a container. */
-function fillableFields(
-  container: ParentNode,
-): (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[] {
-  return [
-    ...container.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-      "input, select, textarea",
-    ),
-  ].filter((field) => {
-    if (isOwnElement(field) || isHidden(field) || field.disabled) return false;
-    if (field instanceof HTMLInputElement) {
-      return ![
-        "hidden",
-        "checkbox",
-        "radio",
-        "submit",
-        "button",
-        "image",
-        "reset",
-        "file",
-      ].includes(field.type);
-    }
-    return true;
-  });
+/** A field a shopper fills in. */
+type FillableField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** Every field a shopper fills in. */
+const FILLABLE_SELECTOR = `input:not(${[
+  "hidden",
+  "checkbox",
+  "radio",
+  "submit",
+  "button",
+  "image",
+  "reset",
+  "file",
+  "search",
+]
+  .map((type) => `[type="${type}"]`)
+  .join(", ")}), select, textarea`;
+
+/** Whether a field is there to be filled in. */
+function isFillable(field: FillableField): boolean {
+  return !field.disabled && !isOwnElement(field) && !isHidden(field);
 }
 
 /** At least this many fields marked required, and the form is taken to mark all of them. */
 const MARKED_REQUIRED_FIELDS_MINIMUM = 2;
 
+/** Whether a form marks the fields it requires, so one it leaves unmarked can be skipped. */
+function marksRequiredFields(container: Element): boolean {
+  if (/\ball (?:the )?fields (?:are )?(?:required|mandatory)/i.test(container.textContent ?? "")) {
+    return false;
+  }
+  let marked = 0;
+  for (const field of container.querySelectorAll<FillableField>(FILLABLE_SELECTOR)) {
+    if (storeSaysRequired(field) && isFillable(field)) marked += 1;
+    if (marked >= MARKED_REQUIRED_FIELDS_MINIMUM) return true;
+  }
+  return false;
+}
+
+/** Whether a label is on screen, not only there for screen readers. */
+function isLabelOnScreen(label: HTMLElement): boolean {
+  if (isHidden(label)) return false;
+  const style = label.ownerDocument.defaultView?.getComputedStyle(label);
+  const isClipped = style?.position === "absolute" && label.offsetWidth === 1;
+  return !isClipped;
+}
+
 /** Find the personal fields the store doesn't require. */
 export function readSkippableFields(root: Document): SkippableField[] {
   const skippable: SkippableField[] = [];
   const labelsTagged = new Set<Element>();
-  for (const field of fillableFields(root)) {
+  const formsRead = new Map<Element, boolean>();
+  for (const field of root.querySelectorAll<FillableField>(FILLABLE_SELECTOR)) {
     const kind = personalFieldKind(field);
-    if (!kind) continue;
-    const container = field.closest("form") ?? root.body;
-    const formMarksRequired =
-      fillableFields(container).filter(storeSaysRequired).length >= MARKED_REQUIRED_FIELDS_MINIMUM;
-    const optional = storeSaysOptional(field) || (!storeSaysRequired(field) && formMarksRequired);
-    if (!optional) continue;
+    if (!kind || storeSaysRequired(field) || !isFillable(field)) continue;
+    if (!storeSaysOptional(field)) {
+      const container = field.form ?? root.body;
+      const marks = formsRead.get(container) ?? marksRequiredFields(container);
+      formsRead.set(container, marks);
+      if (!marks || mayBeRequired(field)) continue;
+    }
     const label = fieldLabelElement(field);
     if (label && labelsTagged.has(label)) continue;
     if (label) labelsTagged.add(label);
-    const visibleLabel = label && !isHidden(label) ? label : null;
+    const visibleLabel = label && isLabelOnScreen(label) ? label : null;
     skippable.push({
       field,
       kind,
@@ -304,17 +329,54 @@ export function readSkippableFields(root: Document): SkippableField[] {
   return skippable;
 }
 
-/** Whether a checkbox signs you up, and isn't one Guest Pass must leave alone. */
+/** The words that name a checkbox, normalized. */
+export function boxWords(box: HTMLInputElement): string {
+  return normalizeWords(fieldLabelText(box));
+}
+
+/** Whether a checkbox signs you up, by its words, and isn't one Guest Pass must leave alone. */
 export function isSignUpBox(box: HTMLInputElement): boolean {
-  const words = normalizeWords(fieldLabelText(box));
-  if (!words) return false;
-  if (containsPhrase(words, PROTECTED_BOX_PHRASES)) return false;
+  const words = boxWords(box);
+  if (!words || containsPhrase(words, PROTECTED_BOX_PHRASES)) return false;
+  if (containsPhrase(words, AGREEMENT_PHRASES) && !WANTS_MESSAGES_PATTERN.test(words)) return false;
   return containsPhrase(words, SIGN_UP_BOX_PHRASES);
 }
 
-/** Every visible, ticked sign-up box on the page. */
-export function readTickedSignUpBoxes(root: Document): HTMLInputElement[] {
-  return [...root.querySelectorAll<HTMLInputElement>(`input[type="checkbox"]`)].filter(
-    (box) => box.checked && !box.disabled && !isOwnElement(box) && isSignUpBox(box),
+/** Addresses where a ticked box is your own saved choice, not the store's. */
+const OWN_CHOICES_ADDRESS =
+  /(?:^|[/#_.-])(?:settings?|preferences?|prefs|notifications?|subscriptions?|unsubscribe|profile|admin|dashboard|edit|manage)(?=$|[/?#_.-])/i;
+
+/** The buttons that send a form. */
+const SUBMIT_SELECTOR = `button:not([type="button"], [type="reset"]), input[type="submit"]`;
+
+/** A button that keeps choices you already made, not one that signs you up or buys. */
+const SAVE_CHOICES_WORDS = /^(?:save|update|apply)\b(?!.*\b(?:continue|pay|order|next)\b)/;
+
+/**
+ * Whether a box is on a form that signs you up or checks you out: one that asks for an email
+ * address, a password, a phone number or a name, and isn't a page of your own settings. A search filter called
+ * "Special offers" and a settings page's "Email me updates" are left alone.
+ */
+export function isOnSignUpForm(box: HTMLInputElement): boolean {
+  const { pathname, hash } = box.ownerDocument.location;
+  if (OWN_CHOICES_ADDRESS.test(`${pathname}${hash}`)) return false;
+  const container = box.form ?? dialogOf(box) ?? box.closest("section, main") ?? null;
+  if (!container) return false;
+  const asksWhoYouAre = container.querySelector(
+    `input[type="email"], input[type="password"], input[type="tel"], input[autocomplete*="email"], input[autocomplete*="name"], input[name*="email" i]`,
   );
+  if (!asksWhoYouAre) return false;
+  return ![...container.querySelectorAll(SUBMIT_SELECTOR)].some((button) =>
+    SAVE_CHOICES_WORDS.test(normalizeWords(controlWords(button))),
+  );
+}
+
+/** Every sign-up box on screen, ticked or not. A box drawn by its label counts as on screen. */
+export function readSignUpBoxes(root: Document): HTMLInputElement[] {
+  return [...root.querySelectorAll<HTMLInputElement>(`input[type="checkbox"]`)].filter((box) => {
+    if (box.disabled || isOwnElement(box) || !isSignUpBox(box)) return false;
+    const label = fieldLabelElement(box);
+    if (isHidden(box) && (!label || isHidden(label))) return false;
+    return isOnSignUpForm(box);
+  });
 }

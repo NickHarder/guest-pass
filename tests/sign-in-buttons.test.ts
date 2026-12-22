@@ -28,11 +28,11 @@ describe("readSignInButtons", () => {
       "apple",
     ]);
     const [google, facebook, apple] = found?.buttons ?? [];
-    expect(google?.sharing.isAtLeast).toBe(false);
+    expect(google?.sharing.certainty).toBe("exact");
     expect(
       facebook?.sharing.items.filter((item) => item.isExtra).map((item) => item.words),
     ).toEqual(["birthday", "friends who use this site"]);
-    expect(apple?.sharing.isAtLeast).toBe(true);
+    expect(apple?.sharing.certainty).toBe("at-most");
     expect(found?.panelAnchor.id).toBe("social-row");
   });
 
@@ -70,6 +70,40 @@ describe("readSignInButtons", () => {
     </div></main></body>`;
     const found = readSignInButtons(document);
     expect(found?.buttons.map((button) => button.control.id)).toEqual(["g", "a"]);
+  });
+
+  it("reads a button that says its words twice, or with its logo's name", () => {
+    for (const inside of [
+      `<svg><title>Google</title></svg><span>Continue with Google</span>`,
+      `<span>Sign in with Google</span><span style="display:none">Sign in with Google</span>`,
+      `<span>Sign in with your Google account</span>`,
+      `<span>Continue with Google</span><span>(opens in a new window)</span>`,
+      `<span>Google login</span>`,
+    ]) {
+      document.documentElement.innerHTML = `<body><main><button>${inside}</button></main></body>`;
+      expect(readSignInButtons(document)?.buttons[0]?.sharing.provider, inside).toBe("google");
+    }
+  });
+
+  it("stays quiet on wallets, music, help links and pages to follow", () => {
+    for (const control of [
+      `<button>Continue with Google Pay</button>`,
+      `<button>Continue with Apple Music</button>`,
+      `<a href="/help/1">Can't sign in with Google?</a>`,
+      `<a href="https://x.com/ledger">Connect with X</a>`,
+      `<a href="/social/facebook">Facebook</a>`,
+    ]) {
+      document.documentElement.innerHTML = `<body><main>${control}</main></body>`;
+      expect(readSignInButtons(document), control).toBeNull();
+    }
+  });
+
+  it("takes logo buttons under an article for sharing, unless a sign-in form is beside them", () => {
+    const logos = `<div><button aria-label="Facebook"></button><button aria-label="X"></button><button aria-label="LinkedIn"></button></div>`;
+    document.documentElement.innerHTML = `<body><main><article><p>Story</p>${logos}</article></main></body>`;
+    expect(readSignInButtons(document)).toBeNull();
+    document.documentElement.innerHTML = `<body><main><form><input type="password">${logos}</form></main></body>`;
+    expect(readSignInButtons(document)?.buttons).toHaveLength(3);
   });
 
   it("stays quiet on share links and a footer's social links", () => {
