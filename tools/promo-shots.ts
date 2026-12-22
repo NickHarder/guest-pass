@@ -65,6 +65,8 @@ export interface Shots {
   readonly wallBefore: Buffer;
   /** Where the store's own guest link sits in `wallBefore`, in CSS pixels. */
   readonly guestLinkInWall: { x: number; y: number; width: number; height: number };
+  /** Where the lower half of `wallBefore` starts, under its sign-in form, in CSS pixels. */
+  readonly dividerInWall: number;
   /** The card alone, a little of the page around it. */
   readonly card: Buffer;
   /** The checkout form without and with Guest Pass. */
@@ -76,8 +78,9 @@ export interface Shots {
   readonly signInPanel: Buffer;
   /** Where the panel and the buttons under it sit in `news`, in CSS pixels. */
   readonly panelInNews: { x: number; y: number; width: number; height: number };
-  /** The popup open on the news site. */
-  readonly popup: Buffer;
+  /** The popup open on the news site: every switch, and only the top with this page's line. */
+  readonly popupSwitches: Buffer;
+  readonly popupTop: Buffer;
 }
 
 /** Take the pictures, each at twice its CSS pixels. */
@@ -133,13 +136,15 @@ export async function takeShots(): Promise<Shots> {
     const wallBefore = await page.locator("main").screenshot();
     const wallPlace = await page.locator("main").boundingBox();
     const linkPlace = await page.locator("#guest").boundingBox();
-    if (!wallPlace || !linkPlace) throw new Error("the sign-in page didn't draw");
+    const dividerPlace = await page.locator(".divider").boundingBox();
+    if (!wallPlace || !linkPlace || !dividerPlace) throw new Error("the sign-in page didn't draw");
     const guestLinkInWall = {
       x: linkPlace.x - wallPlace.x,
       y: linkPlace.y - wallPlace.y,
       width: linkPlace.width,
       height: linkPlace.height,
     };
+    const dividerInWall = dividerPlace.y - wallPlace.y;
     await setSiteOff(false);
     await page.waitForTimeout(800);
     const signInWithCard = await page.screenshot();
@@ -198,21 +203,31 @@ export async function takeShots(): Promise<Shots> {
         return [{ ...tab, url: "https://fenwickcourier.example/2026/river-towns" }];
       }) as unknown as typeof realQuery;
     }, checkoutTabId);
-    await popupPage.setViewportSize({ width: 320, height: 340 });
+    await popupPage.setViewportSize({ width: 640, height: 840 });
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
+    // Shown at up to three times its size, so it is drawn at twice, then taken at twice that.
+    await popupPage.addStyleTag({ content: "html { zoom: 2; }" });
     await popupPage.waitForTimeout(800);
-    const popup = await popupPage.locator("body").screenshot();
+    const popupSwitches = await popupPage.locator("main").screenshot();
+    const topBox = await popupPage.locator("main").boundingBox();
+    const partsBox = await popupPage.locator("main section").nth(2).boundingBox();
+    if (!topBox || !partsBox) throw new Error("the popup didn't draw");
+    const popupTop = await popupPage.screenshot({
+      clip: { ...topBox, height: partsBox.y - topBox.y },
+    });
     return {
       signInWithCard,
       wallBefore,
       guestLinkInWall,
+      dividerInWall,
       card,
       formBefore,
       formAfter,
       news,
       signInPanel,
       panelInNews,
-      popup,
+      popupSwitches,
+      popupTop,
     };
   } finally {
     await context.close();

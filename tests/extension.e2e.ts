@@ -57,6 +57,7 @@ const PAGES: Readonly<Record<string, string>> = {
   [`${SHOP}/checkout/sign-in`]: "busy-columns.html",
   [`${SHOP}/checkout/details`]: "redrawn-checkout.html",
   [`${SHOP}/shop/search`]: "own-choices.html",
+  [`${SHOP}/checkout/your-details`]: "opt-out-form.html",
   [`${SHOP}/kasse`]: "web-component-login.html",
   [`${SHOP}/checkout/framed`]: "framed-login.html",
   [`${LOGIN}/login`]: "retailer-sign-in.html",
@@ -87,7 +88,8 @@ beforeAll(async () => {
     ],
   });
   const serve = (route: import("playwright").Route) => {
-    const fileName = PAGES[route.request().url()];
+    const address = route.request().url();
+    const fileName = PAGES[address] ?? PAGES[address.split("?")[0] ?? ""];
     const body = fileName
       ? readFileSync(join(import.meta.dirname, "pages", fileName), "utf8")
       : `<!doctype html><html><head><title>Page</title></head><body><h1 id="landed">${new URL(route.request().url()).pathname}</h1></body></html>`;
@@ -427,6 +429,20 @@ describe("Guest Pass, end to end", () => {
     await page.waitForTimeout(700);
     expect(await ticked(page, ["news", "texts"])).toEqual([true, true]);
     expect(await piecesText(page, "guest-pass-note")).toEqual([]);
+    await page.close();
+  });
+
+  it("leaves a box that keeps you out ticked, and your own tick on a form sent back", async () => {
+    const page = await openShopPage(`${SHOP}/checkout/your-details`);
+    const offers = page.locator("#offers");
+    await expect.poll(() => offers.isChecked()).toBe(false);
+    expect(await page.locator("#no-account").isChecked()).toBe(true);
+    await offers.check();
+    await page.fill("#email", "someone@shop.example");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.waitForURL(/email=/);
+    await page.waitForTimeout(1500);
+    expect(await offers.isChecked()).toBe(true);
     await page.close();
   });
 

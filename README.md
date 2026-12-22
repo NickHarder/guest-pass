@@ -31,7 +31,9 @@ quiet change to the page, made in your browser. Its colour is olive `#4e5d12`, w
   sign you up for email or texts, unticked when Guest Pass first sees them, with "Unticked by Guest
   Pass." and **Undo** under each. Only on a form that signs you up or checks you out, never a
   search filter or a settings page. Terms, billing-address and age boxes are never touched, nor any
-  box you clicked yourself, even when the store draws it afresh.
+  box you clicked yourself, even when the store draws it afresh or sends the form back. A box that
+  keeps you out of something ("Don't create an account", "I don't want offers") stays ticked, and
+  so do a newsletter's own boxes on the newsletter's own form.
 - **The popup.** A main switch, a switch for this site, one line about this page ("3 sign-in buttons
   explained: Apple shares the least."), **Check this page** for pages it hasn't read, and switches
   for the sign-in panel, the tags and the unticking.

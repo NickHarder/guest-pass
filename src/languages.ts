@@ -32,6 +32,10 @@ interface LanguageWords {
   readonly signUpBox: string;
   /** Words in a checkbox's label that mean the box must be left alone. */
   readonly protectedBox: string;
+  /** "Not", "no", "unsubscribe": a ticked box with one of these keeps you out of something. */
+  readonly optOut: string;
+  /** "Subscribe", as the start of a newsletter form's own button. */
+  readonly subscribe: string;
   /** Words that agree to something. */
   readonly agreement: string;
   /** "To receive": what is agreed to is being sent messages. */
@@ -74,6 +78,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "newsletter|angebote|werbung|neuigkeiten|(?:kunden|benutzer)?konto (?:erstellen|anlegen|eroffnen)|(?:daten|informationen|angaben|karte) (?:fur .{0,40})?speichern|nachsten? (?:einkauf|mal|bestellung)|per (?:e-?mail|sms) informier\\w*",
     protectedBox:
       "agb|geschaftsbedingungen|bedingungen|datenschutz\\w*|widerruf\\w*|gelesen|jahre|volljahrig|adresse|rechnung\\w*|liefer\\w*|versand\\w*|geschenk\\w*|versicherung|garantie|bestatigung|sicherheit|erinner\\w*|kopie|sendung",
+    optOut: "nicht|keine?[nrms]?|abmelden|abbestellen|widerspreche|verzichte",
+    subscribe: "abonnieren|(?:zum |fur den )?newsletter anmelden",
     agreement:
       "ich stimme|stimme|einverstanden|einwillig\\w*|akzeptier\\w*|bestatig\\w*|zustimm\\w*",
     wantsMessages:
@@ -95,7 +101,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
     asGuest: "(?:en tant qu'|en tant que |comme |en mode |en )(?:un )?(?:invitee?|visiteu(?:r|se))",
     withoutAccount:
       "sans (?:(?:creer|ouvrir|avoir) (?:de |un )?compte|(?:creation de )?compte|inscription|enregistrement|connexion|identification|(?:m'|s'|vous |me |se )(?:inscrire|connecter|identifier|enregistrer))",
-    guestCheckout: "(?:commande|achat|paiement) (?:invite|express sans compte)|mode invite",
+    guestCheckout:
+      "(?:commande|achat|paiement) (?:invite|express sans compte)|mode invite|validation (?:des )?invites?",
     aboutGuests:
       "comment|pourquoi|aide|suiv(?:re|i)|statut|retrouver|chercher|retours?|annuler|questions?",
     skip: "passer|ignorer|passer cette etape|plus tard|pas maintenant|peut-etre plus tard",
@@ -107,6 +114,9 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "newsletters?|lettre d'information|offres?|promotions?|nouveautes|publicites?|bons plans|(?:creer|creez) (?:un|mon|votre) compte|(?:enregistrer|sauvegarder|memoriser|conserver) (?:mes|ces|vos|ma|cette) (?:informations?|coordonnees|donnees|carte)|prochaine? (?:commande|achat|fois)",
     protectedBox:
       "conditions|cgv|cgu|confidentialite|politique|lu|ans|majeure?|adresse|facturation|livraison|expedition|cadeau|assurance|garantie|confirmation|recu|facture|securite|rappels?|copie|suivi",
+    optOut:
+      "ne (?:pas|plus|souhaite|veux|desire|m'|me)|pas|aucune?|desabonner|desinscrire|refuse|m'oppose",
+    subscribe: "(?:s'|je m')abonner?|m'abonner|abonnez-vous",
     agreement: "j'accepte|accepte|j'autorise|je confirme|je consens|consentement|d'accord",
     wantsMessages: "recevoir|etre (?:informee?|contactee?|tenue?)",
     phone: "(?:numero de )?telephone|(?:numero de )?portable|mobile",
@@ -127,7 +137,7 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
     asGuest: "como (?:un |una )?(?:invitad[oa]|visitante)",
     withoutAccount:
       "sin (?:(?:una |crear (?:una )?|tener (?:una )?|abrir (?:una )?)?cuenta|registr\\w+|iniciar sesion|identificar\\w+)",
-    guestCheckout: "(?:compra|pago|pedido) (?:como |de )?invitado",
+    guestCheckout: "(?:compra|pago|pedido|checkout) (?:como |de )?invitados?",
     aboutGuests:
       "como puedo|por que|ayuda|seguimiento|rastrear|estado|buscar|encontrar|devoluci\\w+|cancelar|preguntas",
     skip: "omitir|saltar|omitir por ahora|omitir este paso|ahora no|mas tarde|quizas mas tarde",
@@ -139,6 +149,9 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "newsletter|boletin(?:es)?|ofertas|promociones|novedades|publicidad|descuentos|crear (?:una |mi )?cuenta|(?:guardar|recordar) (?:mis|mi|estos|esta|la) (?:datos|informacion|tarjeta)|proxima (?:compra|vez)",
     protectedBox:
       "terminos|condiciones|privacidad|politica|leido|anos|mayor de edad|direccion|facturacion|envio|entrega|regalo|seguro|garantia|confirmacion|recibo|factura|seguridad|recordatorios?|copia|seguimiento",
+    optOut:
+      "no (?:deseo|quiero|me|crear|recibir|enviar|enviarme|gracias|acepto|suscrib\\w*)|nunca|ningun[oa]?|darme de baja|dar de baja|cancelar|rechazo",
+    subscribe: "suscrib\\w+",
     agreement: "acepto|estoy de acuerdo|de acuerdo|autorizo|confirmo|consiento|consentimiento",
     wantsMessages: "recibir|ser (?:informad[oa]|contactad[oa])|que me envien",
     phone: "(?:numero de )?telefono|movil|celular",
@@ -160,7 +173,7 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
     asGuest: "come (?:un |utente )?(?:ospite|visitatore)",
     withoutAccount:
       "senza (?:(?:un |creare (?:un )?|avere (?:un )?)?account|registra\\w+|(?:effettuare (?:il )?)?(?:l')?(?:accesso|login)|accedere|iscri\\w+)",
-    guestCheckout: "(?:checkout|acquisto|ordine) (?:come )?ospite",
+    guestCheckout: "(?:check-?out|acquisto|ordine) (?:come )?ospite",
     aboutGuests:
       "come posso|perche|aiuto|assistenza|traccia\\w*|stato|cerca|trova|resi|reso|annulla\\w*|domande",
     skip: "salta|salta per ora|salta questo passaggio|non ora|piu tardi|magari piu tardi|ignora",
@@ -172,6 +185,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "newsletter|offerte|promozioni|novita|pubblicita|sconti|crea(?:re)? (?:un |il mio )?account|(?:salva|ricorda|memorizza) (?:i miei|le mie|questi|la mia|questa|i) (?:dati|informazioni|carta)|prossim[oa] (?:acquisto|volta|ordine)",
     protectedBox:
       "termini|condizioni|privacy|informativa|letto|anni|maggiorenne|indirizzo|fatturazione|spedizione|consegna|regalo|assicurazione|garanzia|conferma|ricevuta|fattura|sicurezza|promemoria|copia|tracciamento",
+    optOut: "non|nessun[oa]?|disiscriv\\w+|annulla\\w*|rifiuto",
+    subscribe: "iscriviti(?: alla newsletter)?|abbonati",
     agreement: "accetto|acconsento|sono d'accordo|autorizzo|confermo|consenso",
     wantsMessages: "ricevere|essere (?:informat[oa]|contattat[oa])",
     phone: "(?:numero di )?telefono|cellulare",
@@ -191,7 +206,7 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
     asGuest: "als (?:een )?(?:gast|bezoeker)",
     withoutAccount:
       "zonder (?:(?:een )?(?:account|registratie|profiel)|(?:te )?(?:registreren|registeren)|(?:in te loggen|inloggen|aan te melden)|account aan te maken)",
-    guestCheckout: "gast(?:bestelling|account)",
+    guestCheckout: "gast(?:bestelling|account| uitchecken| afrekenen)",
     aboutGuests: "hoe|waarom|hulp|volg\\w*|status|zoek\\w*|vind\\w*|retour\\w*|annuleren|vragen",
     skip: "overslaan|sla over|deze stap overslaan|nu niet|niet nu|later|misschien later",
     signIn:
@@ -206,6 +221,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "nieuwsbrief|aanbiedingen|acties|promoties|reclame|kortingen|account (?:aanmaken|maken)|maak (?:een |mijn )?account aan|(?:gegevens|kaart|informatie) (?:.{0,30})?(?:opslaan|bewaren|onthouden)|volgende (?:keer|bestelling|aankoop)",
     protectedBox:
       "voorwaarden|privacy\\w*|gelezen|jaar|adres|factu\\w*|bezorg\\w*|lever\\w*|verzend\\w*|cadeau\\w*|verzekering|garantie|bevestiging|bon|beveiliging|herinnering\\w*|kopie|volgen",
+    optOut: "niet|geen|nooit|afmelden|uitschrijven",
+    subscribe: "abonneren|abonneer(?: je)?",
     agreement: "ik ga akkoord|akkoord|ik accepteer|ik bevestig|toestemming",
     wantsMessages: "ontvangen|(?:geinformeerd|gecontacteerd) worden|op de hoogte",
     phone: "telefoon(?:nummer)?|mobiel(?:e)?(?: ?nummer)?|gsm(?:-?nummer)?",
@@ -225,7 +242,7 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
     asGuest: "como (?:um |uma )?(?:convidad[oa]|visitante|usuario nao registrado)",
     withoutAccount:
       "sem (?:(?:uma |criar (?:uma )?|ter (?:uma )?)?conta|cadastr\\w*|regist\\w+|(?:me|se) (?:cadastrar|registrar|registar)|login|(?:fazer|iniciar) (?:login|sessao))",
-    guestCheckout: "(?:compra|pedido) (?:como |de )?(?:convidado|visitante)",
+    guestCheckout: "(?:compra|pedido|checkout) (?:como |de )?(?:convidado|visitante)",
     aboutGuests:
       "como posso|por que|porque|ajuda|rastrear|acompanhar|status|estado|buscar|encontrar|devoluc\\w+|cancelar|perguntas",
     skip: "pular|saltar|ignorar|pular por enquanto|pular esta etapa|agora nao|mais tarde|talvez mais tarde",
@@ -237,6 +254,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "newsletter|boletim|ofertas|promocoes|novidades|publicidade|descontos|criar (?:uma |minha )?conta|(?:salvar|guardar|lembrar) (?:meus|minhas|os meus|as minhas|estes|estas|este|meu) (?:dados|informacoes|cartao)|proxima (?:compra|vez)",
     protectedBox:
       "termos|condicoes|privacidade|politica|li|anos|maior de idade|endereco|morada|faturamento|faturacao|cobranca|entrega|envio|presente|seguro|garantia|confirmacao|recibo|fatura|seguranca|lembretes?|copia|rastreamento",
+    optOut: "nao|nunca|nenhuma?|descadastrar|cancelar|recuso",
+    subscribe: "assinar|subscrever|inscrever(?:-se)?",
     agreement: "aceito|concordo|estou de acordo|autorizo|confirmo|consinto|consentimento",
     wantsMessages: "receber|ser (?:informad[oa]|contactad[oa]|contatad[oa])",
     phone: "(?:numero de )?telefone|celular|telemovel",
@@ -257,7 +276,7 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
     asGuest: "jako gosc",
     withoutAccount:
       "bez (?:rejestracji|rejestrowania(?: sie)?|(?:zakladania |tworzenia )?konta|logowania(?: sie)?)",
-    guestCheckout: "zakupy? (?:jako gosc|bez rejestracji)",
+    guestCheckout: "zakupy? (?:jako gosc|bez rejestracji)|zamowienie gosci(?:a)?",
     aboutGuests: "jak|dlaczego|pomoc|sledz\\w*|status|szukaj|znajdz|zwrot\\w*|anuluj|pytania",
     skip: "pomin|pomin ten krok|nie teraz|pozniej|moze pozniej",
     signIn:
@@ -268,6 +287,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "newslettera?|ofert\\w*|promocj\\w*|nowosci\\w*|reklam\\w*|rabat\\w*|(?:utworz|zaloz|zalozyc|stworz) (?:nowe )?konto|(?:zapisz|zapamietaj) (?:moje |te )?(?:dane|informacje|karte)|nastepn\\w+ (?:zakup\\w*|razem)",
     protectedBox:
       "regulamin\\w*|warunk\\w+|prywatnosci|przeczytal\\w*|zapoznal\\w*|lat|pelnoletni\\w*|adres\\w*|faktur\\w*|dostaw\\w*|wysylk\\w*|prezent\\w*|ubezpieczeni\\w*|gwarancj\\w*|potwierdzeni\\w*|paragon|bezpieczenstw\\w*|przypomnieni\\w*|kopi\\w*|sledzeni\\w*",
+    optOut: "nie|rezygnuj\\w*|wypisz|zadn\\w+",
+    subscribe: "subskrybuj|zapisz sie(?: do newslettera)?",
     agreement: "akceptuje|zgadzam sie|wyrazam zgode|zgoda|potwierdzam",
     wantsMessages: "otrzymywa\\w*|przesylanie|informowan\\w*",
     phone: "(?:numer |nr )?telefonu?|komork\\w*|telefon komorkowy",
@@ -299,6 +320,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "nyhetsbrev|erbjudanden|kampanjer|nyheter|reklam|rabatter|skapa (?:ett )?konto|spara (?:mina|min|dessa|mitt) (?:uppgifter|information|kort)|nasta (?:kop|gang)",
     protectedBox:
       "villkor\\w*|integritets\\w*|personuppgift\\w*|last|ar gammal|fyllt|adress\\w*|faktura\\w*|leverans\\w*|frakt\\w*|present\\w*|forsakring|garanti|bekraftelse|kvitto|sakerhet|paminnelse\\w*|kopia|sparning",
+    optOut: "inte|inga|inget|aldrig|avregistrera|avsta\\w*",
+    subscribe: "prenumerera",
     agreement: "jag godkanner|jag accepterar|jag samtycker|samtycke|jag bekraftar|godkanner",
     wantsMessages: "ta emot|fa (?:information|nyhetsbrev\\w*|erbjudanden)|bli kontaktad",
     phone: "telefon(?:nummer)?|mobil(?:nummer|telefon)?",
@@ -329,6 +352,8 @@ export const LANGUAGES: Readonly<Record<string, LanguageWords>> = {
       "nyhedsbrev\\w*|tilbud|kampagner|nyheder|reklamer?|rabatter|opret (?:en )?(?:konto|profil)|(?:gem|husk) (?:mine|min|disse|mit) (?:oplysninger|kort)|naeste (?:kob|gang)",
     protectedBox:
       "betingelser\\w*|vilkar\\w*|privatlivs\\w*|persondata\\w*|laest|ar gammel|fyldt|adresse\\w*|faktura\\w*|levering\\w*|fragt|gave\\w*|forsikring|garanti|bekraeftelse|kvittering|sikkerhed|paminde\\w*|kopi|sporing",
+    optOut: "ikke|ingen|intet|aldrig|afmeld\\w*|framel\\w*",
+    subscribe: "abonner|tilmeld(?: nyhedsbrev)?",
     agreement: "jeg accepterer|jeg godkender|jeg samtykker|samtykke|jeg bekraefter|accepterer",
     wantsMessages: "modtage|blive kontaktet|fa (?:tilsendt|nyheder|tilbud)",
     phone: "telefon(?:nummer)?|mobil(?:nummer|telefon)?",

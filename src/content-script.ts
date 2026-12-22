@@ -15,6 +15,8 @@
  */
 import {
   boxWords,
+  firstFieldOfGuestForm,
+  isLikelyOwnTick,
   readSignInWall,
   readSignUpBoxes,
   readSkippableFields,
@@ -138,9 +140,11 @@ function pressGuestControl(guestControl: HTMLElement): void {
     target.focus();
     return;
   }
-  guestControl.scrollIntoView({ block: "center" });
-  guestControl.focus();
-  guestControl.click();
+  const firstField = firstFieldOfGuestForm(guestControl);
+  const target = firstField ?? guestControl;
+  target.scrollIntoView({ block: "center" });
+  target.focus();
+  if (!firstField) guestControl.click();
 }
 
 /** The next sibling that is the page's own, past anything Guest Pass drew. */
@@ -335,7 +339,7 @@ function untickNewSignUpBoxes(roots: readonly PageRoot[]): void {
     const key = boxKey(box);
     if (seenBoxes.has(key)) continue;
     seenBoxes.add(key);
-    if (!box.checked || !setBoxTicked(box, false)) continue;
+    if (!box.checked || isLikelyOwnTick(box) || !setBoxTicked(box, false)) continue;
     const entry: UntickedBox = {
       box,
       note: makeUntickNote(document, {

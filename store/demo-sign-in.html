@@ -15,13 +15,13 @@
   label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
   input { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cfc9bc; border-radius: 4px; font: inherit; }
   .primary { width: 100%; margin-top: 16px; padding: 12px; border: 0; border-radius: 4px; background: #3a2e5c; color: #fff; font: 600 15px/1 inherit; font-family: inherit; }
-  .forgot { display: block; margin-top: 8px; font-size: 12px; color: #3a2e5c; }
+  .forgot { display: block; margin-top: 8px; text-align: center; font-size: 12px; color: #3a2e5c; }
   .divider { margin: 20px 0 14px; border-top: 1px solid #eee; }
-  .register p { margin: 0 0 8px; font-weight: 600; }
+  .register p { text-align: center; margin: 0 0 8px; font-weight: 600; }
   .secondary { display: block; text-align: center; padding: 11px; border: 2px solid #3a2e5c; border-radius: 4px; color: #3a2e5c; font-weight: 600; text-decoration: none; }
-  .perks { margin: 8px 0 0; padding-left: 18px; color: #666; font-size: 12px; }
+  .register .perks { margin: 8px 0 0; color: #666; font-size: 12px; font-weight: 400; }
   .small-print { margin: 22px 0 0; text-align: center; font-size: 11px; color: #999; }
-  .small-print a { color: #999; }
+  .small-print a { display: inline-block; margin-top: 10px; color: #999; }
 </style>
 </head>
 <body>
@@ -41,9 +41,9 @@
     <div class="register">
       <p>New to Larkspur?</p>
       <a class="secondary" href="/register">Create an account</a>
-      <ul class="perks"><li>Track orders</li><li>Members-only offers</li></ul>
+      <p class="perks">Track orders · Member offers</p>
     </div>
-    <p class="small-print">By continuing you agree to our terms. <a id="guest" href="/checkouts/guest">Continue as guest</a></p>
+    <p class="small-print">Signing in accepts our terms.<br /><a id="guest" href="/checkouts/guest">Continue as guest</a></p>
   </main>
 </body>
 </html>
