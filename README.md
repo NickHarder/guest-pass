@@ -36,12 +36,15 @@ quiet change to the page, made in your browser. Its colour is olive `#4e5d12`, w
   explained: Apple shares the least."), **Check this page** for pages it hasn't read, and switches
   for the sign-in panel, the tags and the unticking.
 
+It reads pages in English, German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish and
+Danish; what it says is in English.
+
 It never fills in, submits or presses anything on its own, reads nothing you type, keeps only its
 switches, and makes no network requests.
 
 ## Where it runs
 
-Every https page (`src/manifest.json`), since sign-in walls and "Sign in with" buttons turn up on
+Every https page (`src/manifest.json`) and the frames in it big enough to hold a form, since sign-in walls and "Sign in with" buttons turn up on
 any site. It reads words first and measures only the few controls that match, so a long page costs
 little, and on a page with nothing to help with it draws nothing. **Check this page** in the popup
 reads a tab opened before Guest Pass was installed, through `activeTab`.
@@ -62,10 +65,13 @@ node tools/make-icons.ts   # redraw the PNG icons from src/icons/*.svg
 | Path | What it is |
 |---|---|
 | `src/words.ts` | The words it reads a checkout by: guest options, sign-in options, sign-up boxes, boxes to leave alone, personal fields. |
+| `src/languages.ts` | The same words in nine more languages, taken from the translations stores' own software ships. |
 | `src/checkout-page.ts` | Reads a page: the sign-in wall and its guest option, the fields a store doesn't require, the ticked sign-up boxes. |
 | `src/sign-in-scope.ts` | What each provider's sign-in shares, scopes in plain words, and reading a provider's sign-in address. |
 | `src/sign-in-buttons.ts` | Finds the "Sign in with…" buttons on a page. |
 | `src/page-layout.ts` | What is on screen, which part of the page it is in, and where a full-width piece fits. |
+| `src/page-roots.ts` | The document and the web components in it, each read on its own. |
+| `src/page-changes.ts` | Which changes to a page are worth reading it again for. |
 | `src/page-view.ts` | Draws the card, the sign-in panel, the second-look bar, the tag and the untick note, each in a closed shadow root. |
 | `src/content-script.ts` | Reads, draws, unticks, watches the page for changes and answers the popup. |
 | `src/report.ts` | What it did on a page, the popup's line about it and the toolbar badge. |
@@ -79,4 +85,4 @@ node tools/make-icons.ts   # redraw the PNG icons from src/icons/*.svg
 
 - Dismissing "Sign in with Shop" and other one-tap login pop-ups.
 - A reviewed list of stores that require an account, shipped as a signed file.
-- Languages other than English.
+- Languages beyond the ten it reads, and its own words in anything but English.

@@ -35,6 +35,33 @@ export const EMPTY_REPORT: PageReport = {
   secondLookFor: null,
 };
 
+/** What a wall reading says about the page, the most telling first. */
+const WALLS_BY_WEIGHT: readonly PageReport["wall"][] = [
+  "guest-put-first",
+  "guest-already-first",
+  "no-guest-found",
+  "none",
+];
+
+/** One report for a page and the frames in it, such as a sign-in form kept in a frame. */
+export function withFrameReports(own: PageReport, frames: Iterable<PageReport>): PageReport {
+  if (own.isOff) return own;
+  const reports = [own, ...frames].filter((report) => !report.isOff);
+  const sum = (count: (report: PageReport) => number) =>
+    reports.reduce((total, report) => total + count(report), 0);
+  const withButtons = reports.filter((report) => report.signInButtons > 0);
+  return {
+    isOff: false,
+    wall: WALLS_BY_WEIGHT.find((wall) => reports.some((report) => report.wall === wall)) ?? "none",
+    skippableFields: sum((report) => report.skippableFields),
+    untickedBoxes: sum((report) => report.untickedBoxes),
+    onCheckout: reports.some((report) => report.onCheckout),
+    signInButtons: sum((report) => report.signInButtons),
+    mostPrivate: withButtons.length === 1 ? (withButtons[0]?.mostPrivate ?? null) : null,
+    secondLookFor: own.secondLookFor,
+  };
+}
+
 /** "1 field" or "2 fields". */
 function counted(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
@@ -86,4 +113,11 @@ export function badgeText(report: PageReport): string {
 /** Messages between the content script, the service worker and the popup. */
 export type GuestPassMessage =
   | { readonly type: "guest-pass/report"; readonly report: PageReport }
+  | {
+      readonly type: "guest-pass/frame-report";
+      readonly frameId: number;
+      readonly report: PageReport;
+    }
+  /** From a page that has just started listening, passed on to its frames: say it again. */
+  | { readonly type: "guest-pass/ask-frames" }
   | { readonly type: "guest-pass/get-report" };

@@ -11,7 +11,8 @@
  * - On a news site's sign-in wall, the card says "without an account", and a panel above the
  *   "Continue with" row says what each sign-in shares; a blog's share links stay quiet.
  * - On Google's own sign-in page, a bar says what the site is asking for.
- * - The popup, welcome and privacy pages pass axe-core in light and dark.
+ * - A sign-in form in a web component, or in a frame from another site, is read too.
+ * - The pieces drawn on pages, and the popup, welcome and privacy pages pass axe-core in light and dark.
  *
  * Guest Pass draws in closed shadow roots, so its pieces are read and clicked through the DevTools
  * protocol, which sees inside them.
@@ -22,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { type BrowserContext, chromium, type Page, type Worker } from "playwright";
+import { rolldown } from "rolldown";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /** axe-core's script, run in each extension page for the accessibility checks. */
@@ -39,6 +41,9 @@ const SHOP = "https://shop.example";
 /** A made-up news site, a made-up blog, and Google's sign-in address, served from made-up pages. */
 const NEWS = "https://ledger.example";
 const BLOG = "https://rye.example";
+
+/** Where a made-up shop keeps its sign-in form, on another site, in a frame. */
+const LOGIN = "https://id.example";
 const GOOGLE_CONSENT =
   "https://accounts.google.com/o/oauth2/v2/auth?client_id=1&redirect_uri=https%3A%2F%2Fledger.example%2Fauth%2Fcallback&response_type=code&scope=openid%20email%20profile%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcontacts.readonly";
 
@@ -52,6 +57,9 @@ const PAGES: Readonly<Record<string, string>> = {
   [`${SHOP}/checkout/sign-in`]: "busy-columns.html",
   [`${SHOP}/checkout/details`]: "redrawn-checkout.html",
   [`${SHOP}/shop/search`]: "own-choices.html",
+  [`${SHOP}/kasse`]: "web-component-login.html",
+  [`${SHOP}/checkout/framed`]: "framed-login.html",
+  [`${LOGIN}/login`]: "retailer-sign-in.html",
 };
 
 /** A node as the DevTools protocol describes it. */
@@ -62,6 +70,7 @@ interface DomNode {
   readonly attributes?: string[];
   readonly children?: DomNode[];
   readonly shadowRoots?: DomNode[];
+  readonly contentDocument?: DomNode;
 }
 
 let context: BrowserContext;
@@ -84,7 +93,7 @@ beforeAll(async () => {
       : `<!doctype html><html><head><title>Page</title></head><body><h1 id="landed">${new URL(route.request().url()).pathname}</h1></body></html>`;
     return route.fulfill({ contentType: "text/html", body });
   };
-  for (const site of [SHOP, NEWS, BLOG]) await context.route(`${site}/**`, serve);
+  for (const site of [SHOP, NEWS, BLOG, LOGIN]) await context.route(`${site}/**`, serve);
   await context.route("https://accounts.google.com/**", (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -118,7 +127,10 @@ async function allNodes(page: Page): Promise<DomNode[]> {
     const nodes: DomNode[] = [];
     const visit = (node: DomNode): void => {
       nodes.push(node);
-      for (const child of [...(node.shadowRoots ?? []), ...(node.children ?? [])]) visit(child);
+      const framed = node.contentDocument ? [node.contentDocument] : [];
+      for (const child of [...(node.shadowRoots ?? []), ...(node.children ?? []), ...framed]) {
+        visit(child);
+      }
     };
     visit(root);
     return nodes;
@@ -163,7 +175,7 @@ async function reportOf(page: Page): Promise<unknown> {
   return worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (tab?.id === undefined) return null;
-    return chrome.tabs.sendMessage(tab.id, { type: "guest-pass/get-report" });
+    return chrome.tabs.sendMessage(tab.id, { type: "guest-pass/get-report" }, { frameId: 0 });
   });
 }
 
@@ -178,6 +190,58 @@ async function openShopPage(address: string): Promise<Page> {
 /** Whether each named box is ticked. */
 async function ticked(page: Page, ids: readonly string[]): Promise<boolean[]> {
   return Promise.all(ids.map((id) => page.isChecked(`#${id}`)));
+}
+
+/** What axe finds wrong on a page its script has been put on. */
+async function axeViolations(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run: () => Promise<{ violations: unknown[] }> } })
+      .axe;
+    const result = await axe.run();
+    return result.violations.map((violation) => {
+      const { id, nodes } = violation as { id: string; nodes: Array<{ target: string[] }> };
+      return `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`;
+    });
+  });
+}
+
+/**
+ * A script that draws one of each of Guest Pass's pieces on a page, in open shadow roots: axe can't
+ * see inside the closed ones the extension uses.
+ */
+async function piecesScript(): Promise<string> {
+  const source = join(import.meta.dirname, "..", "src");
+  const bundle = await rolldown({
+    input: "pieces",
+    plugins: [
+      {
+        name: "pieces",
+        resolveId: (id) => (id === "pieces" ? id : null),
+        load: (id) =>
+          id === "pieces"
+            ? `import { makeGuestCard, makeOptionalTag, makeSecondLookBar, makeSignInPanel, makeUntickNote } from ${JSON.stringify(join(source, "page-view.ts"))};
+               import { mostPrivate, sharingFor } from ${JSON.stringify(join(source, "sign-in-scope.ts"))};
+               const attach = Element.prototype.attachShadow;
+               Element.prototype.attachShadow = function () { return attach.call(this, { mode: "open" }); };
+               const none = () => {};
+               const sharings = [sharingFor("google", null), sharingFor("facebook", ["user_birthday"]), sharingFor("apple", null)];
+               const main = document.createElement("main");
+               main.append(...document.body.childNodes);
+               const label = document.createElement("label");
+               const field = document.createElement("input");
+               label.append("Phone ", makeOptionalTag(document), field);
+               main.append(makeGuestCard(document, { onContinue: none, onHide: none }),
+                 makeSignInPanel(document, sharings, mostPrivate(sharings), none), label,
+                 makeUntickNote(document, { onUndo: () => true }));
+               document.body.append(makeSecondLookBar(document, sharings[1], "shop.example", none), main);
+               document.documentElement.lang = "en";`
+            : null,
+      },
+    ],
+  });
+  const { output } = await bundle.generate({ format: "iife" });
+  await bundle.close();
+  return output[0].code;
 }
 
 describe("Guest Pass, end to end", () => {
@@ -372,6 +436,40 @@ describe("Guest Pass, end to end", () => {
     await page.close();
   });
 
+  it("reads a German sign-in kept in a web component that starts late, its shadow root closed", async () => {
+    const page = await openShopPage(`${SHOP}/kasse`);
+    await expect.poll(() => piecesText(page, "guest-pass-card"), { timeout: 5000 }).toHaveLength(1);
+    expect(await piecesText(page, "guest-pass-sign-in")).toHaveLength(1);
+    expect(await piecesText(page, "guest-pass-note")).toHaveLength(1);
+    expect(await reportOf(page)).toMatchObject({
+      wall: "guest-put-first",
+      signInButtons: 1,
+      untickedBoxes: 1,
+    });
+    await clickOwnButton(page, "Continue as guest");
+    await expect.poll(() => page.title()).toBe("guest");
+    await page.close();
+  });
+
+  it("reads a sign-in form kept in a frame from another site, but not in a frame the size of an ad", async () => {
+    const page = await openShopPage(`${SHOP}/checkout/framed`);
+    await expect.poll(() => reportOf(page)).toMatchObject({ wall: "guest-put-first" });
+    const cards = await Promise.all(
+      page.frames().map((frame) => frame.locator("guest-pass-card").count()),
+    );
+    expect(cards.sort()).toEqual([0, 0, 1]);
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ guestPassSettings: { offSites: ["shop.example"] } }),
+    );
+    await expect.poll(() => reportOf(page)).toMatchObject({ isOff: true });
+    await expect.poll(() => page.frameLocator("#login").locator("guest-pass-card").count()).toBe(0);
+    await worker.evaluate(() => chrome.storage.local.clear());
+    await expect.poll(() => reportOf(page)).toMatchObject({ wall: "guest-put-first" });
+    await page.evaluate(() => document.getElementById("login")?.remove());
+    await expect.poll(() => reportOf(page)).toMatchObject({ wall: "none" });
+    await page.close();
+  });
+
   it("takes everything away, and ticks the boxes again, when switched off for the site", async () => {
     const page = await openShopPage(`${SHOP}/checkouts/cn/abc`);
     await worker.evaluate(async () => {
@@ -417,6 +515,18 @@ describe("Guest Pass, end to end", () => {
     await popup.close();
   });
 
+  it("has no accessibility violations axe can find in the pieces it draws on pages", async () => {
+    const page = await context.newPage();
+    await page.goto(`${SHOP}/pieces`);
+    await page.addScriptTag({ content: await piecesScript() });
+    await page.evaluate(AXE_SOURCE);
+    expect(await axeViolations(page)).toEqual([]);
+    // The check only means something if axe really looked inside the pieces.
+    const buttons = await page.locator("guest-pass-card button, guest-pass-note button").count();
+    expect(buttons).toBe(3);
+    await page.close();
+  });
+
   for (const pageName of ["popup", "welcome", "privacy"] as const) {
     it(`has no accessibility violations axe can find on the ${pageName} page, light and dark`, async () => {
       for (const colorScheme of ["light", "dark"] as const) {
@@ -425,16 +535,7 @@ describe("Guest Pass, end to end", () => {
         await page.goto(`chrome-extension://${extensionId}/${pageName}.html`);
         await page.waitForTimeout(200);
         await page.evaluate(AXE_SOURCE);
-        const violations = (await page.evaluate(async () => {
-          const axe = (
-            window as unknown as { axe: { run: () => Promise<{ violations: unknown[] }> } }
-          ).axe;
-          const result = await axe.run();
-          return result.violations.map((violation) => {
-            const { id, nodes } = violation as { id: string; nodes: Array<{ target: string[] }> };
-            return `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`;
-          });
-        })) as string[];
+        const violations = await axeViolations(page);
         expect(violations, `${pageName} (${colorScheme}): ${violations.join("; ")}`).toEqual([]);
         await page.close();
       }

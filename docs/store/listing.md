@@ -20,6 +20,7 @@ Guest Pass helps on any site that asks you to sign in: stores, news sites, apps,
 - Tags the phone, birthday and similar fields a store doesn't require, so you can leave them blank.
 - Unticks the boxes a sign-up or checkout form ticked for you that create an account, save your details or sign you up for emails and texts, with Undo beside each.
 - Tells you when a site asks you to sign in and no guest option was found.
+- Reads pages in English, German, French, Spanish, Italian, Dutch, Portuguese, Polish, Swedish and Danish. What it says is in English.
 - Turns off for any site, or switch off the sign-in panel, the tags or the unticking on their own.
 
 Almost half of stores don't make guest checkout the most prominent option, and 24% of US shoppers have left a cart only because an account was required (Baymard Institute). Of the top 500 sites, 153 offer sign-in with Google, Facebook or another provider, and most don't show what it shares until you click (Carleton University). Guest Pass never fills in, submits or presses anything for you. It reads nothing you type, keeps only its switches and makes no network requests. Nothing leaves your browser.
@@ -35,9 +36,10 @@ On pages that ask you to sign in or sign up, shows the site's no-account option,
 
 ## Permission justifications
 
-- **Content script on all https pages** (`https://*/*`): a sign-in wall, a "Sign in with" button
+- **Content script on all https pages** (`https://*/*`) and the frames in them: a sign-in wall, a "Sign in with" button
   or a provider's sign-in page can be on any site, at any address, so no shorter list of sites
-  would do. It reads the page's buttons, links, labels, checkboxes and address, and which
+  would do, and some sites keep their sign-in form in a frame from another address. It does nothing
+  in a frame too small to hold a form. It reads the page's buttons, links, labels, checkboxes and address, and which
   checkboxes the person clicks, so it never unticks one they chose. It reads nothing the person
   types. It reads the words of each control first
   and measures only the few that match, and draws nothing where there is nothing to help with.

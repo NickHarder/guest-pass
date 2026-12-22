@@ -9,9 +9,24 @@ export const OWN_ELEMENT_ATTRIBUTE = "data-guest-pass";
 /** An overlay: what is inside it belongs together, and nothing outside it does. */
 const DIALOG_SELECTOR = `dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]`;
 
+/** The web component whose shadow root an element is in, if any. */
+function componentAround(element: Element): Element | null {
+  const root = element.getRootNode();
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
+/** The nearest ancestor that matches, looking out through any web components around it. */
+function closestAcross(element: Element, selector: string): Element | null {
+  for (let around: Element | null = element; around; around = componentAround(around)) {
+    const match = around.closest(selector);
+    if (match) return match;
+  }
+  return null;
+}
+
 /** Whether an element, or one of its ancestors, is hidden from the shopper. */
 export function isHidden(element: Element): boolean {
-  if (element.closest(`[hidden], [aria-hidden="true"], [inert]`)) return true;
+  if (closestAcross(element, `[hidden], [aria-hidden="true"], [inert]`)) return true;
   if (element instanceof HTMLInputElement && element.type === "hidden") return true;
   return !element.checkVisibility({ visibilityProperty: true });
 }
@@ -31,12 +46,13 @@ export function dialogOf(element: Element): Element | null {
  * every page. A sign-in overlay kept inside the header is not part of it.
  */
 export function isInPageChrome(element: Element): boolean {
-  const chrome = element.closest(
+  const chrome = closestAcross(
+    element,
     `header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"]`,
   );
   if (!chrome) return false;
-  const dialog = dialogOf(element);
-  return !(dialog && chrome.contains(dialog));
+  const dialog = closestAcross(element, DIALOG_SELECTOR);
+  return !(dialog && (chrome.contains(dialog) || !chrome.contains(element)));
 }
 
 /** Whether `first` comes before `second` in the page. */

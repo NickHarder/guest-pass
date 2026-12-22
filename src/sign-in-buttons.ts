@@ -3,6 +3,8 @@
  * panel is `page-view.ts`'s job. A button is known by its words ("Continue with Google"), by a
  * link to a provider's sign-in address, or by Google's own button frame.
  */
+
+import { aroundProviderPhrases, inEveryLanguage } from "./languages.ts";
 import {
   anchorWithRoom,
   childHolding,
@@ -12,6 +14,7 @@ import {
   isInPageChrome,
   isOwnElement,
 } from "./page-layout.ts";
+import type { PageRoot } from "./page-roots.ts";
 import { type Provider, readConsentAddress, type Sharing, sharingFor } from "./sign-in-scope.ts";
 import { normalizeWords } from "./words.ts";
 
@@ -46,8 +49,12 @@ const PROVIDER_NAME = PROVIDER_WORDS.map(([, name]) => name)
   .sort((a, b) => b.length - a.length)
   .join("|");
 
-/** "Continue with Google", "Sign up using GitHub", "Log in via your Facebook account". */
-const BUTTON_PHRASE = `(?:sign[ -]?(?:in|up)|log[ -]?(?:in|on)|continue|connect|register|join)\\s+(?:with|using|via|through)\\s+(?:your |my |an? )?(${PROVIDER_NAME})`;
+/** "Continue with Google", "Log in via your Facebook account", "Mit Apple anmelden". */
+const BUTTON_PHRASE = `(?:${[
+  `(?:sign[ -]?(?:in|up)|log[ -]?(?:in|on)|continue|connect|register|join)\\s+(?:with|using|via|through)\\s+(?:your |my |an? )?(?:${PROVIDER_NAME})`,
+  `(?:${inEveryLanguage("beforeProvider")}) (?:${PROVIDER_NAME})`,
+  ...aroundProviderPhrases(PROVIDER_NAME),
+].join("|")})`;
 
 /**
  * A sign-in button's words: the phrase, maybe after the logo's name, and then nothing but the
@@ -55,11 +62,16 @@ const BUTTON_PHRASE = `(?:sign[ -]?(?:in|up)|log[ -]?(?:in|on)|continue|connect|
  * "Continue with Google Pay" and "Continue with Apple Music" are something else.
  */
 const BUTTON_PATTERN = new RegExp(
-  `^(?:(?:${PROVIDER_NAME})(?: logo| icon)? )*${BUTTON_PHRASE}(?: (?:account|button|logo|icon))?(?: ${BUTTON_PHRASE})*(?:[ .,(-]+(?:opens?|formerly|new (?:tab|window))\\b.*)?\\.?$`,
+  `^(?:(?:${PROVIDER_NAME})(?: logo| icon)? )*${BUTTON_PHRASE}(?:[ -](?:account|button|logo|icon|konto|compte))?(?: ${BUTTON_PHRASE})*(?:[ .,(-]+(?:opens?|formerly|new (?:tab|window))\\b.*)?\\.?$`,
 );
 
 /** "Google login", "Facebook sign-in". */
-const NAME_FIRST_PATTERN = new RegExp(`^(${PROVIDER_NAME}) (?:log[ -]?in|sign[ -]?in)$`);
+const NAME_FIRST_PATTERN = new RegExp(
+  `^(${PROVIDER_NAME}) (?:log[ -]?in|sign[ -]?in|anmeldung|connexion|logowanie)$`,
+);
+
+/** The provider a sign-in button's words name. */
+const NAMED_PROVIDER = new RegExp(`\\b(${PROVIDER_NAME})\\b`);
 
 /** Longer than this, a control's words are not a sign-in button's. */
 const BUTTON_TEXT_MAX_CHARACTERS = 90;
@@ -99,6 +111,10 @@ function buttonNames(control: HTMLElement): string[] {
     .filter((name) => name.length <= BUTTON_TEXT_MAX_CHARACTERS);
 }
 
+/** "Connect with us on Facebook": words that follow a page as often as they sign you in. */
+const FOLLOW_WORDS =
+  /^(?:connect|join|verbinden|connectez-vous|conectar|conectarse|unirse|connettiti|dolacz|polacz|anslut|forbind)\b/;
+
 /** The provider and scopes a control points to, if it is a sign-in button. */
 function readControl(control: HTMLElement): Reading | null {
   const href = control instanceof HTMLAnchorElement ? control.href : "";
@@ -111,11 +127,11 @@ function readControl(control: HTMLElement): Reading | null {
   }
   const names = buttonNames(control);
   for (const name of names) {
-    const sentence = BUTTON_PATTERN.exec(name) ?? NAME_FIRST_PATTERN.exec(name);
-    const provider = sentence?.[1] ? providerNamed(sentence[1]) : null;
+    const isSignIn = BUTTON_PATTERN.test(name) || NAME_FIRST_PATTERN.test(name);
+    const provider = isSignIn ? providerNamed(NAMED_PROVIDER.exec(name)?.[1] ?? "") : null;
     // "Connect with X" that opens the site's own page there is a follow link.
     if (provider) {
-      return /^(?:connect|join) /.test(name) && leadsToProviderPage(control)
+      return FOLLOW_WORDS.test(name) && leadsToProviderPage(control)
         ? null
         : { provider, scopes: null };
     }
@@ -171,14 +187,14 @@ const NOT_A_ROW = new Set(["BODY", "MAIN", "FORM", "ARTICLE", "SECTION", "DIALOG
  * Whether an element is just the row of sign-in buttons (no more than a couple of other children),
  * so the panel goes above the whole row rather than inside it.
  */
-function isButtonRow(element: Element, buttonCount: number, root: Document): boolean {
-  if (element === root.body || NOT_A_ROW.has(element.tagName)) return false;
+function isButtonRow(element: Element, buttonCount: number): boolean {
+  if (NOT_A_ROW.has(element.tagName)) return false;
   if (element.getAttribute("role") === "dialog") return false;
   return element.children.length <= buttonCount + 1;
 }
 
 /** Read the sign-in buttons on a page, one per provider, in page order; null when there are none. */
-export function readSignInButtons(root: Document): SignInButtons | null {
+export function readSignInButtons(root: PageRoot): SignInButtons | null {
   const found = new Map<Provider, SignInButton>();
   const nameOnly: { control: HTMLElement; provider: Provider }[] = [];
   const candidates = root.querySelectorAll<HTMLElement>(
@@ -214,7 +230,7 @@ export function readSignInButtons(root: Document): SignInButtons | null {
   if (!first) return null;
   const last = buttons[buttons.length - 1] ?? first;
   const shared = buttons.length > 1 ? commonAncestor(first.control, last.control) : first.control;
-  const panelAnchor = isButtonRow(shared, buttons.length, root)
+  const panelAnchor = isButtonRow(shared, buttons.length)
     ? (shared as HTMLElement)
     : childHolding(shared, first.control);
   return { buttons, panelAnchor: anchorWithRoom(panelAnchor) };
