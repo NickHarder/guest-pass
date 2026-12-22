@@ -66,7 +66,7 @@ const drawn = {
 };
 
 /** Words in an address that mean a checkout, so the guest option is called guest checkout. */
-const CHECKOUT_ADDRESS = /check-?out|chkout|cart|basket|\/bag\b|\/order/i;
+const CHECKOUT_ADDRESS = /check-?out|chkout|\b(?:cart|basket|bag|orders?)\b/i;
 
 /** Whether this page is a checkout: by its address, or by its guest control's words. */
 function isCheckoutPage(guestControl: HTMLElement | null): boolean {

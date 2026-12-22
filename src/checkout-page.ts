@@ -116,7 +116,8 @@ export function readSignInWall(root: Document): WallReading {
   const signInControls: HTMLElement[] = [];
   for (const control of root.querySelectorAll<HTMLElement>(PRESSABLE_SELECTOR)) {
     const purpose = controlPurpose(control);
-    if (!purpose || isOwnElement(control) || isInPageChrome(control) || isHidden(control)) continue;
+    if (!purpose || control.matches(":disabled")) continue;
+    if (isOwnElement(control) || isInPageChrome(control) || isHidden(control)) continue;
     if (purpose === "guest") guestControls.push(control);
     else if (purpose === "skip") skipControls.push(control);
     else signInControls.push(control);

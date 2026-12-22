@@ -1,6 +1,6 @@
 {
   "name": "guest-pass",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "A Chrome extension that puts guest checkout first and marks the checkout fields you can skip. Nothing leaves your browser.",

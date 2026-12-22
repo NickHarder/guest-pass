@@ -2,7 +2,8 @@
  * What Guest Pass draws on a page: the guest card above a sign-in wall, the panel above "Sign in
  * with…" buttons, the bar on a provider's sign-in page, the Optional tag beside a field's label,
  * and the note under a box it unticked. Each is its own element with a
- * closed shadow root, so the store's styles can't reach in and Guest Pass's can't reach out. Every
+ * closed shadow root, so the store's styles can't reach in and Guest Pass's can't reach out; a
+ * host's own spacing is marked important, or a store's reset would flatten it. Every
  * element is built by hand, its words set as text, never as HTML (stores may enforce Trusted Types).
  *
  * Light only: each piece carries its own cream or white ground, so it reads on any page.
@@ -20,13 +21,23 @@ export const BAR_TAG = "guest-pass-second-look";
 /** Guest Pass's colours: the family's cream and ink, olive for its accent. */
 const TOKENS = `--ground:#f5f1e8;--ink:#1f2430;--muted:#666a76;--hairline:#e4ded1;--accent:#4e5d12;--on-accent:#ffffff;--bright:#c9dc6a;`;
 
+/** The hide button, in the top right corner of the card, the panel and the bar. */
+const HIDE_STYLE = `.hide {
+  position: absolute; top: 8px; right: 8px; width: 32px; min-height: 32px; padding: 0; border: 0;
+  border-radius: 999px; background: transparent; color: var(--muted); font: 20px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.hide:hover { color: var(--ink); background: var(--hairline); }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+`;
+
 /** The card's look. */
 const CARD_STYLE = `
-:host { all: initial; display: block; margin: 0 0 16px; }
+:host { all: initial; display: block !important; margin: 0 0 16px !important; }
 .card {
   ${TOKENS}
-  box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
-  padding: 12px 14px; background: var(--ground); color: var(--ink);
+  box-sizing: border-box; position: relative; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 10px 14px; padding: 12px 48px 12px 14px; background: var(--ground); color: var(--ink);
   border: 1px solid var(--hairline); border-left: 3px solid var(--accent); border-radius: 6px;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -36,21 +47,15 @@ button {
   font: inherit; cursor: pointer; border-radius: 999px; min-height: 36px;
 }
 .go {
-  font-weight: 600; padding: 7px 16px; border: 1px solid var(--accent);
+  font-weight: 600; padding: 7px 16px; white-space: nowrap; border: 1px solid var(--accent);
   background: var(--accent); color: var(--on-accent);
 }
 .go:hover { background: #3c480c; }
-.hide {
-  width: 32px; min-height: 32px; padding: 0; border: 0; background: transparent;
-  color: var(--muted); font-size: 20px; line-height: 1;
-}
-.hide:hover { color: var(--ink); background: var(--hairline); }
-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-`;
+${HIDE_STYLE}`;
 
 /** The sign-in panel's look. */
 const PANEL_STYLE = `
-:host { all: initial; display: block; margin: 0 0 14px; }
+:host { all: initial; display: block !important; margin: 0 0 14px !important; }
 .panel {
   ${TOKENS}
   box-sizing: border-box; position: relative; padding: 12px 44px 12px 14px;
@@ -70,18 +75,11 @@ strong { font-weight: 700; }
   white-space: nowrap;
 }
 .note { color: var(--muted); }
-.hide {
-  position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; border: 0;
-  border-radius: 999px; background: transparent; color: var(--muted); font: 20px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-.hide:hover { color: var(--ink); background: var(--hairline); }
-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-`;
+${HIDE_STYLE}`;
 
 /** The second-look bar's look: across the top of a provider's sign-in page. */
 const BAR_STYLE = `
-:host { all: initial; display: block; position: relative; z-index: 2147483646; }
+:host { all: initial; display: block !important; margin: 0 !important; position: relative; z-index: 2147483646; }
 .bar {
   ${TOKENS}
   box-sizing: border-box; display: flex; align-items: flex-start; gap: 10px;
@@ -93,18 +91,11 @@ const BAR_STYLE = `
 p { margin: 0; }
 strong { font-weight: 700; }
 .note { color: var(--muted); }
-.hide {
-  position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 0; border: 0;
-  border-radius: 999px; background: transparent; color: var(--muted); font: 20px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-.hide:hover { color: var(--ink); background: var(--hairline); }
-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-`;
+${HIDE_STYLE}`;
 
 /** The tag's look. */
 const TAG_STYLE = `
-:host { all: initial; display: inline-block; vertical-align: middle; margin: 0 0 0 6px; }
+:host { all: initial; display: inline-block !important; vertical-align: middle; margin: 0 0 0 6px !important; }
 .tag {
   ${TOKENS}
   display: inline-block; padding: 0 7px; border: 1px solid var(--accent); border-radius: 999px;
@@ -116,7 +107,7 @@ const TAG_STYLE = `
 
 /** The untick note's look. */
 const NOTE_STYLE = `
-:host { all: initial; display: block; margin: 4px 0 8px; }
+:host { all: initial; display: block !important; margin: 4px 0 8px !important; }
 .note {
   ${TOKENS}
   box-sizing: border-box; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 8px;

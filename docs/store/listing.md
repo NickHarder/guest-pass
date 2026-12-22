@@ -18,7 +18,7 @@ Guest Pass helps on any site that asks you to sign in: stores, news sites, apps,
 - Shows what each "Sign in with Google", "Continue with Apple" or "Log in with Facebook" button shares before you click: your name, email address, profile picture, and in bold anything more, such as your birthday, contacts or files. Marks the one that shares the least.
 - On Google's, Apple's or another provider's own sign-in page, says which site is asking and what for.
 - Tags the phone, birthday and similar fields a store doesn't require, so you can leave them blank.
-- Unticks the boxes a store ticked for you that create an account, save your details or sign you up for emails and texts, with Undo beside each.
+- Unticks the boxes a sign-up or checkout form ticked for you that create an account, save your details or sign you up for emails and texts, with Undo beside each.
 - Tells you when a site asks you to sign in and no guest option was found.
 - Turns off for any site, or switch off the sign-in panel, the tags or the unticking on their own.
 
@@ -26,7 +26,7 @@ Almost half of stores don't make guest checkout the most prominent option, and 2
 
 ## Category
 
-Privacy & Security (it was Shopping in 0.1; sign-in walls and sign-in sharing are on any site).
+Privacy & Security
 
 ## Single purpose
 
@@ -36,11 +36,10 @@ On pages that ask you to sign in or sign up, shows the site's no-account option,
 ## Permission justifications
 
 - **Content script on all https pages** (`https://*/*`): a sign-in wall, a "Sign in with" button
-  or a provider's sign-in page can be on any site, so it is listed for every https page (0.1 was
-  limited to checkout, cart and sign-in addresses; Nick asked for 0.2 to work on any site). It
-  reads the page's buttons, links, labels and checkboxes, and on a provider's sign-in page the
-  page's address, and nothing the person types. It reads the words of each control first and
-  measures only the few that match, and draws nothing where there is nothing to help with.
+  or a provider's sign-in page can be on any site, at any address, so no shorter list of sites
+  would do. It reads the page's buttons, links, labels and checkboxes, and on a provider's sign-in
+  page the page's address, and nothing the person types. It reads the words of each control first
+  and measures only the few that match, and draws nothing where there is nothing to help with.
 - **activeTab** and **scripting**: when the person presses "Check this page" in the popup, Guest
   Pass reads that one tab once, for a tab opened before it was installed.
 - **storage**: keeps the switches and the sites the person turned it off on, in local storage.
@@ -70,6 +69,8 @@ https://nickharder.github.io/plot-armor-site/guest-pass/privacy.html (a copy of
 - 153 of the top 500 sites offer sign-in with a provider; only buttons that are plain links show
   their scopes before the click: Morkonda, Chiasson and van Oorschot, "Exploring Privacy
   Implications in OAuth Deployments", https://arxiv.org/abs/2209.04490
+- Apple's sign-in can ask for a name and an email address and nothing else ("at most"):
+  https://developer.apple.com/documentation/signinwithapplejs/clientconfigi/scope
 - What Google shares by default (name, email address, profile picture):
   https://support.google.com/accounts/answer/12849458
 - 87% of sites require a phone number; 35% of people would never give their date of birth:
@@ -86,13 +87,13 @@ and `node tools/make-promo-videos.ts` after `npm run build`:
 | File | What it shows |
 |---|---|
 | `store/images/screenshot-1-effect.png` | "Check out as a guest, first." The sign-in page with the card on top. |
-| `store/images/screenshot-2-sign-in.png` | "See what each sign-in shares." The news site's sign-in wall, the card and the panel: Google, Facebook with birthday and friends in bold, Apple marked "Shares the least". |
+| `store/images/screenshot-2-sign-in.png` | "See what each sign-in shares." The panel on the news site's sign-in wall: Google, Facebook with birthday and friends in bold, Apple marked "Shares the least". |
 | `store/images/screenshot-3-form.png` | "Skip what the store doesn't need." Phone and birthday tagged Optional, the create-account box unticked. |
 | `store/images/screenshot-4-control.png` | "On or off, site by site." The popup reporting on the news site. |
-| `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The welcome page: "It keeps nothing it reads, and never reads what you type." |
+| `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The icon and four facts: keeps nothing it reads, never reads what you type, never fills in or sends a form, no account and no tracking. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in olive. |
-| `store/images/marquee-tile-1400x560.png` | Marquee tile, in olive: icon, name, "An extension by Nick Harder" and the sign-in page with the card. |
-| `store/promo-trailer.mp4` | 40 seconds, 1920x1080, with music in G major: "Just want to buy it?", the guest link ringed at the foot of the page ("The guest option is hiding."), the sourced 24%, the blade cutting the page as the one with the card flies in ("Check out. Skip the account."), the news site's wall with the sign-in panel ("See what each sign-in shares."), the popup, the end card ("Skip the account. Or see what it takes." "On any site that asks you to sign in."). |
+| `store/images/marquee-tile-1400x560.png` | Marquee tile, in olive: icon, name, "An extension by Nick Harder" and the card on the sign-in page. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in G major: "Just want to buy it?", the camera going in on the tiny guest link ("The guest option is hiding."), the blade cutting the page as the one with the card flies in ("Check out. Skip the account."), the sourced 24%, the sign-in panel ("See what each sign-in shares."), the popup, the end card ("Skip the account. Or see what it takes." "On any site that asks you to sign in."). |
 | `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the hidden link, the cut, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 

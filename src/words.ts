@@ -6,7 +6,7 @@
 
 /** What a person does as a guest or without an account. */
 const GUEST_VERBS =
-  "continue|proceed|check[ -]?out|order|shop|buy|pay|purchase|browse|use|enter|join|explore|play|read|go on|log ?in|sign in";
+  "continue|proceed|check[ -]?out|order|shop|buy|pay|purchase|browse|use|enter|join|explore|play|read|view|watch|listen|book|reserve|donate|give|try|start|go on|log ?in|sign in";
 
 /** Ways a control offers to take you on without an account, at checkout or anywhere. */
 const GUEST_PATTERNS: readonly RegExp[] = [
@@ -74,8 +74,16 @@ export const SIGN_UP_BOX_PHRASES: readonly string[] = [
   "for faster checkout",
   "for a faster checkout",
   "for next time",
+  "save this card",
   "email me",
   "text me",
+  "text alerts",
+  "rewards program",
+  "loyalty program",
+  "hear about",
+  "weekly email",
+  "receive emails",
+  "receive texts",
   "sign me up",
   "subscribe",
   "newsletter",
