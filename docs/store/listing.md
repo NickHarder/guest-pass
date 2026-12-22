@@ -91,7 +91,7 @@ https://nickharder.github.io/plot-armor-site/guest-pass/privacy.html (a copy of
 ## Images and video
 
 Made from the built extension on a made-up shop, Larkspur Goods (`store/demo-sign-in.html`,
-`store/demo-checkout.html`), and a made-up news site, The Fenwick Courier (`store/demo-news.html`),
+`store/demo-checkout.html`, and `store/demo-account-wall.html` for the videos), and a made-up news site, The Fenwick Courier (`store/demo-news.html`),
 no real site's name or look, in the family's frames
 (`tools/store-frames.ts`, shared with the other extensions), by `node tools/make-store-images.ts`
 and `node tools/make-promo-videos.ts` after `npm run build`:
@@ -105,8 +105,8 @@ and `node tools/make-promo-videos.ts` after `npm run build`:
 | `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The icon and four facts: keeps nothing it reads, never reads what you type, never fills in or sends a form, no account and no tracking. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in olive. |
 | `store/images/marquee-tile-1400x560.png` | Marquee tile, in olive: icon, name, "An extension by Nick Harder" and the card on the sign-in page. |
-| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in G major: "Just want to buy it?", the camera going in on the tiny guest link ("The guest option is hiding."), the blade cutting the page as the one with the card flies in ("Check out. Skip the account."), the sourced 24%, the sign-in panel ("See what each sign-in shares."), the popup, the end card ("Skip the account. Or see what it takes." "On sign-in pages in ten languages."). |
-| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the hidden link, the cut, the end card. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in G major, one story: "You just want to buy it." (a mug and a Check out button), "But the shop wants an account." (its form, a ring round the tiny guest link), "Guest Pass finds the guest button." (the blade cuts the form away, the card lands), "No account needed." (the press, and the shop asks where to send it), the end card ("Finds guest checkout when shops hide it."). |
+| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: "Shops want an account.", "Guest Pass finds guest checkout.", "No account needed.", the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
 The captions are drafts for the owner's review.

@@ -1,15 +1,15 @@
 /**
- * The pictures the store images and promo videos are built from, taken from the real, built
- * extension in Chromium on the made-up shop in `store/` (Larkspur Goods, no real store's name or
- * look): the sign-in wall without and with Guest Pass, the checkout form with its tags and
- * unticked boxes, a made-up news site's sign-in wall with the panel that says what each sign-in
- * shares (The Fenwick Courier), and the popup reporting on it.
+ * The pictures the store images are built from, taken from the real, built extension in Chromium
+ * on the made-up shop in `store/` (Larkspur Goods, no real store's name or look): the sign-in wall
+ * with Guest Pass, the checkout form with its tags and unticked boxes, a made-up news site's
+ * sign-in wall with the panel that says what each sign-in shares (The Fenwick Courier), and the
+ * popup reporting on it. `promo-video-shots.ts` takes the videos' pictures in the same browser.
  */
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type BrowserContext, chromium, type Page } from "playwright";
+import { type BrowserContext, chromium, type Page, type Worker } from "playwright";
 
 /** The repository's root, one folder above this tool. */
 const REPOSITORY_ROOT = join(import.meta.dirname, "..");
@@ -29,23 +29,31 @@ interface DomNode {
   readonly shadowRoots?: DomNode[];
 }
 
-/** The box of the first of Guest Pass's elements with this name, through its closed shadow root. */
-async function ownElementBox(
+/**
+ * The box of the first of Guest Pass's elements with this name, through its closed shadow root;
+ * or, given a second name, of the first of those inside it.
+ */
+export async function ownElementBox(
   context: BrowserContext,
   page: Page,
   tagName: string,
+  innerTagName?: string,
 ): Promise<{ x: number; y: number; width: number; height: number }> {
   const session = await context.newCDPSession(page);
   try {
     const { root } = (await session.send("DOM.getDocument", { depth: -1, pierce: true })) as {
       root: DomNode;
     };
-    let found: DomNode | undefined;
-    const visit = (node: DomNode): void => {
-      if (!found && node.nodeName === tagName.toUpperCase()) found = node;
-      for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) visit(child);
+    const firstIn = (node: DomNode | undefined, name: string): DomNode | undefined => {
+      if (!node || node.nodeName === name.toUpperCase()) return node;
+      for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) {
+        const match = firstIn(child, name);
+        if (match) return match;
+      }
+      return undefined;
     };
-    visit(root);
+    const outer = firstIn(root, tagName);
+    const found = innerTagName ? firstIn(outer, innerTagName) : outer;
     if (!found) throw new Error(`no ${tagName} on the page`);
     const { model } = (await session.send("DOM.getBoxModel", {
       backendNodeId: found.backendNodeId,
@@ -61,39 +69,35 @@ async function ownElementBox(
 export interface Shots {
   /** The whole sign-in page with the card, 1060x700. */
   readonly signInWithCard: Buffer;
-  /** The sign-in wall without Guest Pass. */
-  readonly wallBefore: Buffer;
-  /** Where the store's own guest link sits in `wallBefore`, in CSS pixels. */
-  readonly guestLinkInWall: { x: number; y: number; width: number; height: number };
-  /** Where the lower half of `wallBefore` starts, under its sign-in form, in CSS pixels. */
-  readonly dividerInWall: number;
   /** The card alone, a little of the page around it. */
   readonly card: Buffer;
-  /** The checkout form without and with Guest Pass. */
-  readonly formBefore: Buffer;
+  /** The checkout form with Guest Pass. */
   readonly formAfter: Buffer;
   /** The news site's sign-in wall with the guest card and the sign-in panel, 1060x860. */
   readonly news: Buffer;
-  /** The sign-in panel alone, with a little of the wall around it. */
-  readonly signInPanel: Buffer;
   /** Where the panel and the buttons under it sit in `news`, in CSS pixels. */
   readonly panelInNews: { x: number; y: number; width: number; height: number };
-  /** The popup open on the news site: every switch, and only the top with this page's line. */
-  readonly popupSwitches: Buffer;
+  /** The top of the popup open on the news site: its two main switches and this page's line. */
   readonly popupTop: Buffer;
 }
 
-/** Take the pictures, each at twice its CSS pixels. */
-export async function takeShots(): Promise<Shots> {
+/** A browser with the built extension in it, on made-up pages only. */
+export interface DemoBrowser {
+  readonly context: BrowserContext;
+  readonly worker: Worker;
+  /** Turn Guest Pass off or on for one made-up site. */
+  readonly setSiteOff: (site: string, isOff: boolean) => Promise<void>;
+}
+
+/**
+ * Open Chromium with the built extension, answering only the made-up pages' addresses.
+ *
+ * @param pageFiles - Each address, and the file in `store/` it shows.
+ */
+export async function openDemoBrowser(
+  pageFiles: Readonly<Record<string, string>>,
+): Promise<DemoBrowser> {
   const extensionFolder = join(REPOSITORY_ROOT, "dist");
-  const pages: Readonly<Record<string, string>> = {
-    [SHOP_SIGN_IN_ADDRESS]: readFileSync(join(REPOSITORY_ROOT, "store/demo-sign-in.html"), "utf8"),
-    [NEWS_ADDRESS]: readFileSync(join(REPOSITORY_ROOT, "store/demo-news.html"), "utf8"),
-    [SHOP_CHECKOUT_ADDRESS]: readFileSync(
-      join(REPOSITORY_ROOT, "store/demo-checkout.html"),
-      "utf8",
-    ),
-  };
   const context = await chromium.launchPersistentContext(
     mkdtempSync(join(tmpdir(), "guest-pass-profile-")),
     {
@@ -107,45 +111,42 @@ export async function takeShots(): Promise<Shots> {
       ],
     },
   );
-  try {
-    await context.route("**/*", (route) => {
-      const body = pages[route.request().url()];
-      if (body !== undefined) return route.fulfill({ contentType: "text/html", body });
-      return route.request().url().startsWith("chrome-extension://")
-        ? route.continue()
-        : route.abort();
-    });
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-    const extensionId = new URL(worker.url()).host;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    for (const page of context.pages()) if (page.url().includes("welcome")) await page.close();
-    const setSiteOff = (isOff: boolean): Promise<void> =>
-      worker.evaluate(
-        async (offSites) => {
-          await chrome.storage.local.set({
-            guestPassSettings: { isOn: true, offSites, tagFields: true, untickBoxes: true },
-          });
-        },
-        isOff ? ["larkspur.example", "fenwickcourier.example"] : [],
-      );
+  await context.route("**/*", (route) => {
+    const fileName = pageFiles[route.request().url()];
+    if (fileName !== undefined) {
+      const body = readFileSync(join(REPOSITORY_ROOT, "store", fileName), "utf8");
+      return route.fulfill({ contentType: "text/html", body });
+    }
+    return route.request().url().startsWith("chrome-extension://")
+      ? route.continue()
+      : route.abort();
+  });
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  for (const page of context.pages()) if (page.url().includes("welcome")) await page.close();
+  const setSiteOff = (site: string, isOff: boolean): Promise<void> =>
+    worker.evaluate(
+      async (offSites) => {
+        await chrome.storage.local.set({
+          guestPassSettings: { isOn: true, offSites, tagFields: true, untickBoxes: true },
+        });
+      },
+      isOff ? [site] : [],
+    );
+  return { context, worker, setSiteOff };
+}
 
+/** Take the pictures, each at twice its CSS pixels. */
+export async function takeShots(): Promise<Shots> {
+  const { context, worker } = await openDemoBrowser({
+    [SHOP_SIGN_IN_ADDRESS]: "demo-sign-in.html",
+    [NEWS_ADDRESS]: "demo-news.html",
+    [SHOP_CHECKOUT_ADDRESS]: "demo-checkout.html",
+  });
+  try {
+    const extensionId = new URL(worker.url()).host;
     const page = await context.newPage();
-    await setSiteOff(true);
     await page.goto(SHOP_SIGN_IN_ADDRESS);
-    await page.waitForTimeout(600);
-    const wallBefore = await page.locator("main").screenshot();
-    const wallPlace = await page.locator("main").boundingBox();
-    const linkPlace = await page.locator("#guest").boundingBox();
-    const dividerPlace = await page.locator(".divider").boundingBox();
-    if (!wallPlace || !linkPlace || !dividerPlace) throw new Error("the sign-in page didn't draw");
-    const guestLinkInWall = {
-      x: linkPlace.x - wallPlace.x,
-      y: linkPlace.y - wallPlace.y,
-      width: linkPlace.width,
-      height: linkPlace.height,
-    };
-    const dividerInWall = dividerPlace.y - wallPlace.y;
-    await setSiteOff(false);
     await page.waitForTimeout(800);
     const signInWithCard = await page.screenshot();
     const cardBox = await ownElementBox(context, page, "guest-pass-card");
@@ -158,12 +159,7 @@ export async function takeShots(): Promise<Shots> {
       },
     });
 
-    await setSiteOff(true);
     await page.goto(SHOP_CHECKOUT_ADDRESS);
-    await page.waitForTimeout(600);
-    const formBefore = await page.locator("main").screenshot();
-    await setSiteOff(false);
-    await page.reload();
     await page.waitForTimeout(900);
     const formAfter = await page.locator("main").screenshot();
 
@@ -181,15 +177,6 @@ export async function takeShots(): Promise<Shots> {
       width: panelBox.width + 40,
       height: buttonsBox.y + buttonsBox.height - panelBox.y + 30,
     };
-    const signInPanel = await page.screenshot({
-      clip: {
-        x: panelBox.x - 12,
-        y: panelBox.y - 12,
-        width: panelBox.width + 24,
-        height: buttonsBox.y - panelBox.y + 60,
-      },
-    });
-
     // The popup, opened on the news site: it asks that tab's own content script what it did.
     const checkoutTabId = await worker.evaluate(async () => {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -208,7 +195,6 @@ export async function takeShots(): Promise<Shots> {
     // Shown at up to three times its size, so it is drawn at twice, then taken at twice that.
     await popupPage.addStyleTag({ content: "html { zoom: 2; }" });
     await popupPage.waitForTimeout(800);
-    const popupSwitches = await popupPage.locator("main").screenshot();
     const topBox = await popupPage.locator("main").boundingBox();
     const partsBox = await popupPage.locator("main section").nth(2).boundingBox();
     if (!topBox || !partsBox) throw new Error("the popup didn't draw");
@@ -217,16 +203,10 @@ export async function takeShots(): Promise<Shots> {
     });
     return {
       signInWithCard,
-      wallBefore,
-      guestLinkInWall,
-      dividerInWall,
       card,
-      formBefore,
       formAfter,
       news,
-      signInPanel,
       panelInNews,
-      popupSwitches,
       popupTop,
     };
   } finally {
