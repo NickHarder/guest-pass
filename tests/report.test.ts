@@ -1,7 +1,16 @@
-/** The popup's line about a page and the toolbar badge. */
+/** The popup's line about a page, the toolbar badge, message guards and manifest exclusions. */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { badgeText, EMPTY_REPORT, reportLine, withFrameReports } from "../src/report.ts";
+import {
+  badgeText,
+  EMPTY_REPORT,
+  isGuestPassMessage,
+  isPageReport,
+  reportLine,
+  withFrameReports,
+} from "../src/report.ts";
 
 describe("reportLine", () => {
   it("says what Guest Pass did, in one line", () => {
@@ -78,5 +87,128 @@ describe("withFrameReports", () => {
     expect(withFrameReports(buttons, [buttons]).mostPrivate).toBeNull();
     const off = { ...EMPTY_REPORT, isOff: true };
     expect(withFrameReports(off, [buttons])).toEqual(off);
+  });
+});
+
+describe("isPageReport", () => {
+  it("accepts a complete PageReport", () => {
+    expect(isPageReport(EMPTY_REPORT)).toBe(true);
+    expect(
+      isPageReport({
+        isOff: true,
+        wall: "guest-put-first",
+        skippableFields: 2,
+        untickedBoxes: 1,
+        onCheckout: true,
+        signInButtons: 3,
+        mostPrivate: "Apple",
+        secondLookFor: "shop.example",
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects malformed reports", () => {
+    expect(isPageReport(null)).toBe(false);
+    expect(isPageReport([])).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, isOff: "no" })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, onCheckout: 1 })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, wall: "unknown-wall" })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, skippableFields: -1 })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, skippableFields: 1.5 })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, untickedBoxes: Number.NaN })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, signInButtons: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, mostPrivate: 42 })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, mostPrivate: undefined })).toBe(false);
+    expect(isPageReport({ ...EMPTY_REPORT, secondLookFor: true })).toBe(false);
+  });
+});
+
+describe("isGuestPassMessage", () => {
+  it("accepts every valid GuestPassMessage variant", () => {
+    expect(isGuestPassMessage({ type: "guest-pass/ask-frames" })).toBe(true);
+    expect(isGuestPassMessage({ type: "guest-pass/get-report" })).toBe(true);
+    expect(isGuestPassMessage({ type: "guest-pass/report", report: EMPTY_REPORT })).toBe(true);
+    expect(
+      isGuestPassMessage({
+        type: "guest-pass/frame-report",
+        frameId: 3,
+        report: {
+          ...EMPTY_REPORT,
+          wall: "guest-already-first",
+          signInButtons: 2,
+          mostPrivate: "Apple",
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects null, primitives, unknown types and malformed payloads", () => {
+    for (const invalid of [
+      null,
+      undefined,
+      true,
+      42,
+      "guest-pass/ask-frames",
+      [],
+      {},
+      { type: "guest-pass/unknown" },
+      { type: 123 },
+      { type: "guest-pass/report" },
+      { type: "guest-pass/report", report: null },
+      { type: "guest-pass/report", report: { ...EMPTY_REPORT, skippableFields: -1 } },
+      { type: "guest-pass/report", report: { ...EMPTY_REPORT, untickedBoxes: 0.5 } },
+      { type: "guest-pass/report", report: { ...EMPTY_REPORT, wall: "bad" } },
+      { type: "guest-pass/report", report: { ...EMPTY_REPORT, mostPrivate: 123 } },
+      { type: "guest-pass/report", report: { ...EMPTY_REPORT, secondLookFor: 456 } },
+      { type: "guest-pass/frame-report", frameId: -1, report: EMPTY_REPORT },
+      { type: "guest-pass/frame-report", frameId: 1.5, report: EMPTY_REPORT },
+      { type: "guest-pass/frame-report", frameId: "1", report: EMPTY_REPORT },
+      { type: "guest-pass/frame-report", frameId: 1, report: { ...EMPTY_REPORT, wall: "bad" } },
+    ]) {
+      expect(isGuestPassMessage(invalid)).toBe(false);
+    }
+  });
+});
+
+describe("manifest content script exclusions", () => {
+  /** Minimal shape of `src/manifest.json` checked by this test. */
+  interface ExtensionManifest {
+    readonly permissions: readonly string[];
+    readonly content_scripts: readonly {
+      readonly exclude_matches?: readonly string[];
+    }[];
+  }
+
+  /** Read the source extension manifest from disk. */
+  function readManifest(): ExtensionManifest {
+    const manifestPath = join(import.meta.dirname, "..", "src", "manifest.json");
+    return JSON.parse(readFileSync(manifestPath, "utf8")) as ExtensionManifest;
+  }
+
+  it("excludes sensitive non-shop origins without excluding OAuth identity providers", () => {
+    const manifest = readManifest();
+    const excludeMatches = manifest.content_scripts[0]?.exclude_matches ?? [];
+    for (const pattern of [
+      "https://*.gov/*",
+      "https://*.mil/*",
+      "https://docs.google.com/*",
+      "https://mail.google.com/*",
+      "https://mail.proton.me/*",
+      "https://mail.yahoo.com/*",
+      "https://outlook.live.com/*",
+      "https://outlook.office.com/*",
+      "https://outlook.office365.com/*",
+      "https://js.stripe.com/*",
+      "https://hooks.stripe.com/*",
+      "https://*.braintreegateway.com/*",
+      "https://*.adyen.com/*",
+    ]) {
+      expect(excludeMatches).toContain(pattern);
+    }
+    for (const identityHost of ["accounts.google.com", "appleid.apple.com", "login.live.com"]) {
+      expect(excludeMatches.some((pattern) => pattern.includes(identityHost))).toBe(false);
+    }
+    expect(manifest.permissions).toContain("activeTab");
+    expect(manifest.permissions).toContain("scripting");
   });
 });

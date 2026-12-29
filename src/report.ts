@@ -121,3 +121,53 @@ export type GuestPassMessage =
   /** From a page that has just started listening, passed on to its frames: say it again. */
   | { readonly type: "guest-pass/ask-frames" }
   | { readonly type: "guest-pass/get-report" };
+
+/** Valid wall reading values on a `PageReport`. */
+const VALID_WALLS: ReadonlySet<string> = new Set(WALLS_BY_WEIGHT);
+
+/** Whether a value is a non-null plain object whose fields can be checked. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether a value is a non-negative finite integer count. */
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** Whether a value is a string or null. */
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+/** Whether an unknown runtime value is a valid `PageReport`. */
+export function isPageReport(value: unknown): value is PageReport {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.isOff === "boolean" &&
+    typeof value.wall === "string" &&
+    VALID_WALLS.has(value.wall) &&
+    isNonNegativeInteger(value.skippableFields) &&
+    isNonNegativeInteger(value.untickedBoxes) &&
+    typeof value.onCheckout === "boolean" &&
+    isNonNegativeInteger(value.signInButtons) &&
+    isNullableString(value.mostPrivate) &&
+    isNullableString(value.secondLookFor)
+  );
+}
+
+/** Whether an unknown runtime value is a valid `GuestPassMessage`. */
+export function isGuestPassMessage(value: unknown): value is GuestPassMessage {
+  if (!isRecord(value) || typeof value.type !== "string") return false;
+  switch (value.type) {
+    case "guest-pass/ask-frames":
+    case "guest-pass/get-report":
+      return true;
+    case "guest-pass/report":
+      return isPageReport(value.report);
+    case "guest-pass/frame-report":
+      return isNonNegativeInteger(value.frameId) && isPageReport(value.report);
+    default:
+      return false;
+  }
+}

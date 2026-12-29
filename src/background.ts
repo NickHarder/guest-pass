@@ -3,7 +3,7 @@
  * step with what the content script did on each tab: a small olive count of the changes, nothing
  * when there were none, and a grey icon on a site where Guest Pass is off.
  */
-import { badgeText, type GuestPassMessage } from "./report.ts";
+import { badgeText, type GuestPassMessage, isGuestPassMessage } from "./report.ts";
 
 /** The badge's colour: Guest Pass's olive. */
 const BADGE_COLOUR = "#4e5d12";
@@ -18,7 +18,8 @@ chrome.runtime.onInstalled.addListener((details) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message: GuestPassMessage, sender) => {
+chrome.runtime.onMessage.addListener((message: unknown, sender) => {
+  if (sender.id !== chrome.runtime.id || !isGuestPassMessage(message)) return false;
   const tabId = sender.tab?.id;
   if (message.type === "guest-pass/ask-frames" && tabId !== undefined) {
     chrome.tabs.sendMessage(tabId, message).catch(() => undefined);

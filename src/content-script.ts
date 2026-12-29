@@ -37,6 +37,7 @@ import {
 import {
   EMPTY_REPORT,
   type GuestPassMessage,
+  isGuestPassMessage,
   type PageReport,
   withFrameReports,
 } from "./report.ts";
@@ -601,7 +602,8 @@ if (!flaggedWindow[LOADED_FLAG]?.()) {
     },
     true,
   );
-  chrome.runtime.onMessage.addListener((message: GuestPassMessage, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    if (sender.id !== chrome.runtime.id || !isGuestPassMessage(message)) return false;
     if (message.type === "guest-pass/get-report") {
       sendResponse(report);
     }

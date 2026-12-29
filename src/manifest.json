@@ -17,6 +17,21 @@
   "content_scripts": [
     {
       "matches": ["https://*/*"],
+      "exclude_matches": [
+        "https://*.gov/*",
+        "https://*.mil/*",
+        "https://docs.google.com/*",
+        "https://mail.google.com/*",
+        "https://mail.proton.me/*",
+        "https://mail.yahoo.com/*",
+        "https://outlook.live.com/*",
+        "https://outlook.office.com/*",
+        "https://outlook.office365.com/*",
+        "https://js.stripe.com/*",
+        "https://hooks.stripe.com/*",
+        "https://*.braintreegateway.com/*",
+        "https://*.adyen.com/*"
+      ],
       "js": ["content-script.js"],
       "run_at": "document_idle",
       "all_frames": true
